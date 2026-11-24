@@ -387,7 +387,7 @@
                 div.querySelector('.uom-label').textContent = uom;
                 div.querySelector('.qty-input').setAttribute('max', opt?.dataset?.stock || '');
                 const priceInput = div.querySelector('.price-input');
-                if (priceInput && price > 0) {
+                if (section === 'E' && priceInput && price > 0) {
                     priceInput.value = price;
                 }
                 updateSectionSubtotal(section);
@@ -476,7 +476,7 @@
 
             const row = addMaterialRow(currentScanSection);
             const $select = $(row).find('.new-item-select');
-            $select.val(item.id).trigger('select2:select');
+            $select.val(item.id).trigger('change').trigger('select2:select');
             $(row).find('.qty-input').focus();
 
             stopScanner();

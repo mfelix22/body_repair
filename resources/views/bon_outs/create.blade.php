@@ -176,7 +176,7 @@
                     </div>
                 </div>
                 <div class="col-md-2">
-                    <label class="small mb-1 price-label">Selling Price <small class="text-muted price-optional-hint">(optional)</small></label>
+                    <label class="small mb-1 price-label">Selling Price <small class="text-muted price-optional-hint">(not billed)</small></label>
                     <div class="input-group input-group-sm">
                         <div class="input-group-prepend"><span class="input-group-text">Rp</span></div>
                         <input type="number" class="form-control price-input"
@@ -328,7 +328,7 @@
             select.val(item.id).trigger('change');
             select.trigger({ type: 'select2:select', params: { data: { element: select.find(':selected')[0] } } });
             const priceInput = row.querySelector('.price-input');
-            if (priceInput && (item.price || 0) > 0) {
+            if (currentScanSection === 'E' && priceInput && (item.price || 0) > 0) {
                 priceInput.value = item.price;
                 updateSectionSubtotal(currentScanSection);
             }
@@ -427,7 +427,7 @@
                 row.querySelector('.uom-label').textContent = uom;
                 row.querySelector('.qty-input').setAttribute('max', stock);
                 const priceInput = row.querySelector('.price-input');
-                if (priceInput && price > 0) {
+                if (section === 'E' && priceInput && price > 0) {
                     priceInput.value = price;
                     updateSectionSubtotal(section);
                 }
@@ -466,8 +466,9 @@
             select.trigger({ type: 'select2:select', params: { data: { element: select.find(':selected')[0] } } });
             if (data.qty) row.querySelector('.qty-input').value = data.qty;
             const priceInput = row.querySelector('.price-input');
-            if (data.price) priceInput.value = data.price;
-            else if (data.section === 'E') {
+            if (data.section !== 'E') priceInput.value = '';
+            else if (data.price) priceInput.value = data.price;
+            else {
                 // Don't leave the auto-filled avg cost as the selling price — force the user to enter one
                 priceInput.value = '';
                 priceInput.classList.add('is-invalid');

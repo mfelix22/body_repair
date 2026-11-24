@@ -201,6 +201,10 @@ class BonOutController extends Controller
             if ($value === null) {
                 return $default;
             }
+            // Real numeric cells are already correct — string heuristics would turn 1.234 into 1234
+            if (is_int($value) || is_float($value)) {
+                return (float) $value;
+            }
             $raw = str_replace(' ', '', trim((string) $value));
             if ($raw === '') {
                 return $default;
@@ -271,7 +275,7 @@ class BonOutController extends Controller
                 $qty = null;
             }
 
-            $priceOut = $price > 0 ? $price : null;
+            $priceOut = ($section === 'E' && $price > 0) ? $price : null;
             if ($section === 'E' && $priceOut === null) {
                 $warnings[] = "Row $rowNum ($code): Section E (Sparepart) — please enter a Selling Price, spareparts are billed to the customer.";
             }
@@ -353,7 +357,7 @@ class BonOutController extends Controller
             '- Qty is in the item\'s smallest UOM (e.g. GR, ML, PCS) and must be > 0.',
             '- Section E: only sparepart (SP) items allowed, and Price is required (> 0)',
             '  because spareparts are billed to the customer.',
-            '- Price is optional for sections A–D.',
+            '- Price is only used for Section E. It is ignored for sections A–D (internal use, not billed).',
             '- Rows with a blank Item Code are skipped.',
             '- Rows that fail validation are reported and skipped — the rest still import.',
         ];
@@ -540,8 +544,9 @@ class BonOutController extends Controller
                     $demandQuantity = $woItem ? $woItem->demand_quantity : 0;
                 }
 
-                // Selling price applies to any item with a price entered (spareparts always require one)
-                $unitPrice = (isset($itemData['unit_price']) && (float) $itemData['unit_price'] > 0)
+                // Only Section E (sparepart) is billed, so only it keeps a selling price
+                $unitPrice = (($itemData['bon_out_section'] ?? null) === 'E'
+                    && isset($itemData['unit_price']) && (float) $itemData['unit_price'] > 0)
                     ? (float) $itemData['unit_price']
                     : null;
 
@@ -755,10 +760,15 @@ class BonOutController extends Controller
                         }
                     }
 
+                    $newSection = $itemData['bon_out_section'] ?? $bonOutItem->bon_out_section;
+                    $newPrice   = $newSection === 'E'
+                        ? ($itemData['unit_price'] ?? $bonOutItem->unit_price)
+                        : null;
+
                     $bonOutItem->update([
                         'actual_quantity' => $itemData['actual_quantity'],
-                        'unit_price'      => $itemData['unit_price'] ?? $bonOutItem->unit_price,
-                        'bon_out_section' => $itemData['bon_out_section'] ?? $bonOutItem->bon_out_section,
+                        'unit_price'      => $newPrice,
+                        'bon_out_section' => $newSection,
                         'remark'          => $itemData['remark'] ?? $bonOutItem->remark,
                     ]);
                     $existingIds[] = $bonOutItem->id;
@@ -777,7 +787,8 @@ class BonOutController extends Controller
                         $demandQty = $woItem ? $woItem->demand_quantity : 0;
                     }
 
-                    $unitPrice = (isset($itemData['unit_price']) && (float) $itemData['unit_price'] > 0)
+                    $unitPrice = (($itemData['bon_out_section'] ?? null) === 'E'
+                        && isset($itemData['unit_price']) && (float) $itemData['unit_price'] > 0)
                         ? (float) $itemData['unit_price']
                         : null;
 

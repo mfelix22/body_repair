@@ -218,7 +218,7 @@
                         {{ $bonOut->bon_out_type == 3 ? 'Items Adjusted Out' : 'Material Usage' }}</h6>
                     @php
                         $hasExtraPricedItems =
-                            $bonOut->items->whereNull('work_order_item_id')->where('unit_price', '>', 0)->count() > 0;
+                            $bonOut->items->whereNull('work_order_item_id')->where('bon_out_section', 'E')->where('unit_price', '>', 0)->count() > 0;
                         $sectionLabels = [
                             'A' => 'DEMPUL',
                             'B' => 'CAT',
@@ -302,7 +302,7 @@
                                                             {{ number_format($leftover, 2) }} {{ $uomCode }}
                                                         </td>
                                                         <td class="text-right">
-                                                            @if ($isExtra && $bi->unit_price > 0)
+                                                            @if ($isExtra && $bi->bon_out_section === 'E' && $bi->unit_price > 0)
                                                                 <span class="badge badge-success">Billed</span>
                                                                 Rp {{ number_format($bi->unit_price, 0, ',', '.') }}
                                                                 <br><small class="text-muted">Total: Rp {{ number_format($actual * $bi->unit_price, 0, ',', '.') }}</small>

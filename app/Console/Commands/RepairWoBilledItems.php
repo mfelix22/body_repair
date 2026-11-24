@@ -46,7 +46,7 @@ class RepairWoBilledItems extends Command
         $plan = [];
         foreach ($bonOuts as $bonOut) {
             foreach ($bonOut->items as $boi) {
-                if ((float) $boi->actual_quantity <= 0 || (float) $boi->unit_price <= 0) {
+                if ($boi->bon_out_section !== 'E' || (float) $boi->actual_quantity <= 0 || (float) $boi->unit_price <= 0) {
                     continue;
                 }
 
