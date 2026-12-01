@@ -82,6 +82,7 @@
                             <tr>
                                 <th>Invoice #</th>
                                 <th>Customer</th>
+                                <th>Nomor Polisi</th>
                                 <th>Invoice Date</th>
                                 <th>Due Date</th>
                                 <th>Amount</th>
@@ -100,6 +101,7 @@
                                             {{ $invoice->customer->name ?? '-' }}
                                         @endif
                                     </td>
+                                    <td>{{ $invoice->workOrder->vehicle_plate ?? '-' }}</td>
                                     <td>{{ $invoice->invoice_date->format('M d, Y') }}</td>
                                     <td>{{ $invoice->due_date?->format('M d, Y') ?? '-' }}</td>
                                     <td><strong>Rp {{ number_format($invoice->grand_total, 0, ',', '.') }}</strong></td>
@@ -185,7 +187,7 @@
         <script>
             $(function() {
                 $('#invoices-table').DataTable({
-                    order: [[2, 'desc']],
+                    order: [[3, 'desc']],
                     pageLength: 25,
                 });
             });
