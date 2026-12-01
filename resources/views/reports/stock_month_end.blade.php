@@ -175,6 +175,58 @@
             </div>
         </div>
 
+        {{-- ===== TOTALS BY ITEM TYPE ===== --}}
+        <div class="card card-outline card-warning">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-layer-group mr-1"></i>Totals by Item Type — {{ $monthLabel }}</h3>
+            </div>
+            <div class="card-body p-0 table-responsive">
+                <table class="table table-sm report-table text-nowrap mb-0">
+                    <thead class="bg-warning">
+                        <tr>
+                            <th>Item Type</th>
+                            <th class="text-right">Items</th>
+                            <th class="text-right">Open Value</th>
+                            <th class="text-right">In Value</th>
+                            <th class="text-right">Out Value</th>
+                            <th class="text-right">Adj/Reval</th>
+                            <th class="text-right">Close Value</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($groups as $type => $group)
+                            <tr>
+                                <td>{{ $type }} - {{ $types[$type] ?? $type }}</td>
+                                <td class="text-right">{{ number_format($group['totals']['count']) }}</td>
+                                <td class="text-right">{{ $rp($group['totals']['open_val']) }}</td>
+                                <td class="text-right">{{ $rp($group['totals']['in_val']) }}</td>
+                                <td class="text-right">{{ $rp(-$group['totals']['out_val']) }}</td>
+                                <td class="text-right">{{ $rp($group['totals']['adj_val'] + $group['totals']['reval']) }}</td>
+                                <td class="text-right font-weight-bold">{{ $rp($group['totals']['close_val']) }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="7" class="text-center text-muted py-4">No stock or movements for {{ $monthLabel }}.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                    @if ($groups)
+                        <tfoot>
+                            <tr class="grand-total">
+                                <td>GRAND TOTAL</td>
+                                <td class="text-right">{{ number_format($totals['count']) }}</td>
+                                <td class="text-right">{{ $rp($totals['open_val']) }}</td>
+                                <td class="text-right">{{ $rp($totals['in_val']) }}</td>
+                                <td class="text-right">{{ $rp(-$totals['out_val']) }}</td>
+                                <td class="text-right">{{ $rp($totals['adj_val'] + $totals['reval']) }}</td>
+                                <td class="text-right">{{ $rp($totals['close_val']) }}</td>
+                            </tr>
+                        </tfoot>
+                    @endif
+                </table>
+            </div>
+        </div>
+
         {{-- ===== MONTH DETAIL ===== --}}
         <div class="card card-outline card-info">
             <div class="card-header">
