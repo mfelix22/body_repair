@@ -325,10 +325,10 @@
                                                         </td>
                                                         <td class="text-right">{{ number_format($qty, 2) }}
                                                             {{ $uomCode }}</td>
-                                                        <td class="text-right">Rp {{ number_format($cost, 0, ',', '.') }}
+                                                        <td class="text-right">Rp {{ number_format($cost, 2, ',', '.') }}
                                                         </td>
                                                         <td class="text-right">Rp
-                                                            {{ number_format($lineCost, 0, ',', '.') }}</td>
+                                                            {{ number_format($lineCost, 2, ',', '.') }}</td>
                                                     </tr>
                                                 @endforeach
                                             </tbody>
@@ -336,7 +336,7 @@
                                                 <tr class="table-secondary font-weight-bold">
                                                     <td colspan="4" class="text-right">Total Material COGS:</td>
                                                     <td class="text-right">Rp
-                                                        {{ number_format($totalItemCogs, 0, ',', '.') }}</td>
+                                                        {{ number_format($totalItemCogs, 2, ',', '.') }}</td>
                                                 </tr>
                                             </tfoot>
                                         </table>
@@ -359,7 +359,7 @@
                                         @endphp
                                         <tr>
                                             <th width="50%">Materials Cost (COGS):</th>
-                                            <td>Rp {{ number_format($materialCogs, 0, ',', '.') }}</td>
+                                            <td>Rp {{ number_format($materialCogs, 2, ',', '.') }}</td>
                                         </tr>
                                         <tr>
                                             <th>Labor Cost (COGS):</th>
@@ -367,7 +367,7 @@
                                         </tr>
                                         <tr class="table-warning">
                                             <th><strong>Total COGS:</strong></th>
-                                            <td><strong>Rp {{ number_format($totalCogs, 0, ',', '.') }}</strong></td>
+                                            <td><strong>Rp {{ number_format($totalCogs, 2, ',', '.') }}</strong></td>
                                         </tr>
                                         <tr>
                                             <th>Revenue (Grand Total):</th>
@@ -376,7 +376,7 @@
                                         <tr class="{{ $grossProfit >= 0 ? 'table-success' : 'table-danger' }}">
                                             <th>Gross Profit:</th>
                                             <td>
-                                                <strong>Rp {{ number_format($grossProfit, 0, ',', '.') }}</strong>
+                                                <strong>Rp {{ number_format($grossProfit, 2, ',', '.') }}</strong>
                                                 <span class="ml-2 text-muted">({{ number_format($margin, 1) }}%)</span>
                                             </td>
                                         </tr>

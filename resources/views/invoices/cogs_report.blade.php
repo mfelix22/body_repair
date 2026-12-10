@@ -485,15 +485,15 @@
                         <td>{{ $itemData['item']->name ?? '-' }}</td>
                         <td class="text-center">{{ $uomCode }}</td>
                         <td class="text-right">{{ number_format($qty, 2) }}</td>
-                        <td class="text-right">{{ number_format($cost, 0, ',', '.') }}</td>
-                        <td class="text-right">{{ number_format($lineCost, 0, ',', '.') }}</td>
+                        <td class="text-right">{{ number_format($cost, 2, ',', '.') }}</td>
+                        <td class="text-right">{{ number_format($lineCost, 2, ',', '.') }}</td>
                     </tr>
                 @endforeach
             </tbody>
             <tfoot>
                 <tr>
                     <td colspan="6" class="text-right">Total Material COGS :</td>
-                    <td class="text-right">Rp {{ number_format($sumMaterial, 0, ',', '.') }}</td>
+                    <td class="text-right">Rp {{ number_format($sumMaterial, 2, ',', '.') }}</td>
                 </tr>
             </tfoot>
         </table>
@@ -507,7 +507,7 @@
     <table class="summary-table">
         <tr>
             <td class="label-col">Direct Materials</td>
-            <td class="text-right">Rp {{ number_format($cogmMaterial, 0, ',', '.') }}</td>
+            <td class="text-right">Rp {{ number_format($cogmMaterial, 2, ',', '.') }}</td>
         </tr>
         <tr>
             <td class="label-col">Labor Cost</td>
@@ -515,7 +515,7 @@
         </tr>
         <tr class="total-row">
             <td class="label-col">Total COGS</td>
-            <td class="text-right">Rp {{ number_format($totalCogs, 0, ',', '.') }}</td>
+            <td class="text-right">Rp {{ number_format($totalCogs, 2, ',', '.') }}</td>
         </tr>
         <tr>
             <td class="label-col">Revenue (Invoice Grand Total)</td>
@@ -526,7 +526,7 @@
                 Gross Profit
             </td>
             <td class="text-right {{ $grossProfit >= 0 ? 'profit-positive' : 'profit-negative' }}">
-                Rp {{ number_format($grossProfit, 0, ',', '.') }}
+                Rp {{ number_format($grossProfit, 2, ',', '.') }}
                 <span style="font-size:10px;color:#555;">({{ number_format($margin, 1) }}%)</span>
             </td>
         </tr>
