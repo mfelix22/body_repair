@@ -31,7 +31,7 @@
                                 <option value="Barang" {{ request('type') === 'Barang' ? 'selected' : '' }}>PPB (Items)
                                 </option>
                             </select>
-                            <div class="input-group input-group-sm mr-2" style="width: 260px;">
+                            <div class="input-group input-group-sm mr-2" style="width: 220px;">
                                 <input type="text" name="item_search" class="form-control"
                                     placeholder="Search by item name..." value="{{ request('item_search') }}">
                                 <div class="input-group-append">
@@ -40,15 +40,42 @@
                                     </button>
                                 </div>
                             </div>
-                            @if (request('type') || request('item_search'))
+                            <select name="month" class="form-control form-control-sm mr-2">
+                                <option value="">All Months</option>
+                                @for ($m = 1; $m <= 12; $m++)
+                                    <option value="{{ $m }}" {{ (int) $month === $m ? 'selected' : '' }}>
+                                        {{ DateTime::createFromFormat('!m', $m)->format('F') }}
+                                    </option>
+                                @endfor
+                            </select>
+                            <select name="year" class="form-control form-control-sm mr-2">
+                                <option value="">All Years</option>
+                                @foreach ($allYears as $y)
+                                    <option value="{{ $y }}" {{ (int) $year === (int) $y ? 'selected' : '' }}>
+                                        {{ $y }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            <select name="status" class="form-control form-control-sm mr-2" onchange="this.form.submit()">
+                                <option value="">All Statuses</option>
+                                @foreach ($statuses as $value => $label)
+                                    <option value="{{ $value }}" {{ $status === $value ? 'selected' : '' }}>
+                                        {{ $label }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            @if (request('type') || request('item_search') || request('month') || request('year') || request('status'))
                                 <a href="{{ route('purchase_requests.index') }}" class="btn btn-sm btn-secondary">
                                     <i class="fas fa-times"></i> Clear
                                 </a>
                             @endif
+                            <a href="{{ route('purchase_requests.export_excel', request()->query()) }}" class="btn btn-sm btn-success ml-auto">
+                                <i class="fas fa-file-excel"></i> Export Excel
+                            </a>
                         </form>
                     </div>
 
-                    <table class="table table-bordered table-striped">
+                    <table id="pr-table" class="table table-bordered table-striped">
                         <thead>
                             <tr>
                                 <th>Number</th>
@@ -61,7 +88,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @forelse ($prs as $pr)
+                            @foreach ($prs as $pr)
                                 @php
                                     $canCancelPr = false;
                                 @endphp
@@ -190,11 +217,7 @@
                                         @endif
                                     </td>
                                 </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="7" class="text-center text-muted">No PPB/PPJ found.</td>
-                                </tr>
-                            @endforelse
+                            @endforeach
                         </tbody>
                     </table>
                 </div>
@@ -202,3 +225,26 @@
         </div>
     </div>
 @endsection
+
+@push('scripts')
+    <script>
+        $(document).ready(function() {
+            $('#pr-table').DataTable({
+                pageLength: 25,
+                order: [
+                    [2, 'desc']
+                ],
+                dom: 'frtip',
+                columnDefs: [{
+                        type: 'date',
+                        targets: 2
+                    },
+                    {
+                        orderable: false,
+                        targets: [1, 4, 5, 6]
+                    }
+                ]
+            });
+        });
+    </script>
+@endpush

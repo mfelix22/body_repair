@@ -36,3 +36,9 @@ body_repair.sql
 /sync-procurement.log
 /compare-procurement.sh
 /backup-server.sh
+/app/Console/Commands/CorrectAvgCost.php
+*.txt
+*.sql
+*.py
+*.xlsx
+/export_bon_data.php

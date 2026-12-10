@@ -17,7 +17,7 @@ use App\Http\Controllers\ReceivableController;
 use App\Http\Controllers\VehicleController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\LaborController;
-use App\Http\Controllers\PanelController;
+use App\Http\Controllers\InsuranceController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\BonOutController;
@@ -28,6 +28,10 @@ use App\Http\Controllers\SalesOrderController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\CreditNoteController;
 use App\Http\Controllers\SparepartReportController;
+use App\Http\Controllers\WsOmzetReportController;
+use App\Http\Controllers\BonInReportController;
+use App\Http\Controllers\InvoicedWorkshopReportController;
+use App\Http\Controllers\MonthEndStockReportController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -131,6 +135,7 @@ Route::middleware('auth')->group(function () {
 
     // Purchase Requests
     Route::middleware('role.permission:purchase_requests,view')->group(function () {
+        Route::get('purchase-requests/export-excel', [PurchaseRequestController::class, 'exportExcel'])->name('purchase_requests.export_excel');
         Route::resource('purchase-requests', PurchaseRequestController::class)->names('purchase_requests');
         Route::get('purchase-requests/{purchaseRequest}/json', [PurchaseRequestController::class, 'getJson'])->name('purchase_requests.json');
         Route::post('purchase-requests/{purchaseRequest}/approve', [PurchaseRequestController::class, 'approve'])->name('purchase_requests.approve');
@@ -139,6 +144,7 @@ Route::middleware('auth')->group(function () {
         Route::post('purchase-requests/{purchaseRequest}/reject', [PurchaseRequestController::class, 'reject'])->name('purchase_requests.reject');
         Route::post('purchase-requests/{purchaseRequest}/cancel', [PurchaseRequestController::class, 'cancel'])->name('purchase_requests.cancel');
         Route::post('purchase-requests/{purchaseRequest}/close', [PurchaseRequestController::class, 'close'])->name('purchase_requests.close');
+        Route::post('purchase-requests/{purchaseRequest}/revoke-approval', [PurchaseRequestController::class, 'revokeApproval'])->name('purchase_requests.revoke_approval');
         Route::post('purchase-requests/{purchaseRequest}/upload-berita-acara', [PurchaseRequestController::class, 'uploadBeritaAcara'])->name('purchase_requests.upload_berita_acara');
         Route::get('purchase-requests/{purchaseRequest}/print', [PurchaseRequestController::class, 'print'])->name('purchase_requests.print')->middleware('signed');
         Route::get('purchase-requests/{purchaseRequest}/print-preview', [PurchaseRequestController::class, 'printPreview'])->name('purchase_requests.print_preview')->middleware('signed');
@@ -161,6 +167,7 @@ Route::middleware('auth')->group(function () {
     Route::get('purchase-orders/{purchaseOrder}/print-preview', [PurchaseOrderController::class, 'printPreview'])->name('purchase_orders.print_preview');
 
     // Vendor Comparisons (FK-PCH)
+    Route::get('vendor-comparisons/export-excel', [VendorComparisonController::class, 'exportExcel'])->name('vendor_comparisons.export_excel');
     Route::resource('vendor-comparisons', VendorComparisonController::class)->names('vendor_comparisons');
     Route::post('vendor-comparisons/{vendorComparison}/submit', [VendorComparisonController::class, 'submit'])->name('vendor_comparisons.submit');
     Route::post('vendor-comparisons/{vendorComparison}/select-vendor', [VendorComparisonController::class, 'selectVendor'])->name('vendor_comparisons.select_vendor');
@@ -169,6 +176,7 @@ Route::middleware('auth')->group(function () {
     // Receivables (Goods Receipt)
     Route::get('receivables/create-standalone', [ReceivableController::class, 'createStandalone'])->name('receivables.create_standalone');
     Route::post('receivables/store-standalone', [ReceivableController::class, 'storeStandalone'])->name('receivables.store_standalone');
+    Route::get('receivables/export-excel', [ReceivableController::class, 'exportExcel'])->name('receivables.export_excel');
     Route::resource('receivables', ReceivableController::class);
     Route::get('receivables/{receivable}/print', [ReceivableController::class, 'print'])->name('receivables.print')->middleware('signed');
     Route::post('receivables/{receivable}/complete', [ReceivableController::class, 'complete'])->name('receivables.complete');
@@ -177,6 +185,9 @@ Route::middleware('auth')->group(function () {
     // Bon Out (Stock Issue — WO-linked & Standalone)
     Route::get('bon-outs/create-from-wo/{workOrder}', [BonOutController::class, 'createFromWO'])->name('bon_outs.createFromWO');
     Route::get('bon-outs/create-standalone', [BonOutController::class, 'createStandalone'])->name('bon_outs.createStandalone');
+    Route::get('bon-outs/export-excel', [BonOutController::class, 'exportExcel'])->name('bon_outs.export_excel');
+    Route::get('bon-outs/import-template', [BonOutController::class, 'importTemplate'])->name('bon_outs.import_template');
+    Route::post('bon-outs/parse-import', [BonOutController::class, 'parseImport'])->name('bon_outs.parse_import');
     Route::resource('bon-outs', BonOutController::class)->names('bon_outs')->except(['edit', 'update']);
     Route::get('bon-outs/{bonOut}/edit', [BonOutController::class, 'edit'])->name('bon_outs.edit');
     Route::put('bon-outs/{bonOut}', [BonOutController::class, 'update'])->name('bon_outs.update');
@@ -185,9 +196,13 @@ Route::middleware('auth')->group(function () {
     Route::get('bon-outs/{bonOut}/print', [BonOutController::class, 'print'])->name('bon_outs.print')->middleware('signed');
 
     // Work Orders
+    Route::get('work-orders/export-excel', [WorkOrderController::class, 'exportExcel'])->name('work_orders.export_excel');
     Route::resource('work-orders', WorkOrderController::class)->names('work_orders');
     Route::post('work-orders/{workOrder}/start', [WorkOrderController::class, 'start'])->name('work_orders.start');
     Route::post('work-orders/{workOrder}/complete', [WorkOrderController::class, 'complete'])->name('work_orders.complete');
+    Route::post('work-orders/{workOrder}/cancel', [WorkOrderController::class, 'cancel'])->name('work_orders.cancel');
+    Route::post('work-orders/{workOrder}/reopen', [WorkOrderController::class, 'reopen'])->name('work_orders.reopen');
+    Route::post('work-orders/{workOrder}/approve-cancel', [WorkOrderController::class, 'approveCancel'])->name('work_orders.approve_cancel');
     Route::get('work-orders/{workOrder}/print', [WorkOrderController::class, 'printView'])->name('work_orders.print')->middleware('signed');
     Route::post('work-orders/{workOrder}/add-labor', [WorkOrderController::class, 'addLabor'])->name('work_orders.add_labor');
     Route::delete('work-orders/{workOrder}/labors/{labor}', [WorkOrderController::class, 'removeLabor'])->name('work_orders.remove_labor');
@@ -196,18 +211,18 @@ Route::middleware('auth')->group(function () {
     Route::get('labors/template', [LaborController::class, 'downloadTemplate'])->name('labors.template');
     Route::post('labors/import', [LaborController::class, 'import'])->name('labors.import');
     Route::resource('labors', LaborController::class)->except(['show']);
+    // Insurance Master
+    Route::resource('insurances', InsuranceController::class)->only(['index', 'store', 'edit', 'update', 'destroy']);
 
-    // Panel Master
-    Route::get('panels/template', [PanelController::class, 'downloadTemplate'])->name('panels.template');
-    Route::post('panels/import', [PanelController::class, 'import'])->name('panels.import');
-    Route::resource('panels', PanelController::class)->except(['show']);
 
     // Invoices
+    Route::get('invoices/export-excel', [InvoiceController::class, 'exportExcel'])->name('invoices.export_excel');
     Route::resource('invoices', InvoiceController::class);
     Route::post('invoices/{invoice}/mark-as-paid', [InvoiceController::class, 'markAsPaid'])->name('invoices.markAsPaid');
     Route::post('invoices/{invoice}/cancel', [InvoiceController::class, 'cancel'])->name('invoices.cancel');
     Route::post('invoices/{invoice}/change-customer', [InvoiceController::class, 'changeCustomer'])->name('invoices.changeCustomer');
     Route::get('invoices/{invoice}/print', [InvoiceController::class, 'print'])->name('invoices.print')->middleware('signed');
+    Route::get('invoices/{invoice}/kwitansi-or', [InvoiceController::class, 'printKwitansiOr'])->name('invoices.kwitansiOr.print')->middleware('signed');
     Route::get('invoices/{invoice}/cogs-report', [InvoiceController::class, 'cogsReport'])->name('invoices.cogsReport');
 
     // Credit Notes
@@ -219,13 +234,34 @@ Route::middleware('auth')->group(function () {
     Route::get('reports/sparepart', [SparepartReportController::class, 'index'])->name('reports.sparepart');
     Route::get('reports/sparepart/export', [SparepartReportController::class, 'export'])->name('reports.sparepart.export');
 
+    // Laporan Omzet WS
+    Route::get('reports/ws-omzet', [WsOmzetReportController::class, 'index'])->name('reports.ws_omzet');
+    Route::get('reports/ws-omzet/export', [WsOmzetReportController::class, 'export'])->name('reports.ws_omzet.export');
+
+    // Bon In Listing
+    Route::get('reports/bon-in', [BonInReportController::class, 'index'])->name('reports.bon_in');
+    Route::get('reports/bon-in/print', [BonInReportController::class, 'print'])->name('reports.bon_in.print');
+    Route::get('reports/bon-in/export', [BonInReportController::class, 'export'])->name('reports.bon_in.export');
+
+    // Invoiced Workshop Detail
+    Route::get('reports/invoiced-workshop', [InvoicedWorkshopReportController::class, 'index'])->name('reports.invoiced_workshop');
+    Route::get('reports/invoiced-workshop/print', [InvoicedWorkshopReportController::class, 'print'])->name('reports.invoiced_workshop.print');
+    Route::get('reports/invoiced-workshop/export', [InvoicedWorkshopReportController::class, 'export'])->name('reports.invoiced_workshop.export');
+
+    // Month-End Stock Cost
+    Route::get('reports/stock-month-end', [MonthEndStockReportController::class, 'index'])->name('reports.stock_month_end');
+    Route::get('reports/stock-month-end/print', [MonthEndStockReportController::class, 'print'])->name('reports.stock_month_end.print');
+    Route::get('reports/stock-month-end/export', [MonthEndStockReportController::class, 'export'])->name('reports.stock_month_end.export');
+
     // Sales Orders
+    Route::get('sales-orders/export-excel', [SalesOrderController::class, 'exportExcel'])->name('sales_orders.export_excel');
     Route::resource('sales-orders', SalesOrderController::class)->names('sales_orders');
     Route::post('sales-orders/{salesOrder}/confirm', [SalesOrderController::class, 'confirm'])->name('sales_orders.confirm');
     Route::post('sales-orders/{salesOrder}/cancel', [SalesOrderController::class, 'cancel'])->name('sales_orders.cancel');
     Route::get('sales-orders/{salesOrder}/print', [SalesOrderController::class, 'print'])->name('sales_orders.print')->middleware('signed');
 
     // Proforma Invoices
+    Route::get('proforma-invoices/export-excel', [ProformaInvoiceController::class, 'exportExcel'])->name('proforma_invoices.export_excel');
     Route::resource('proforma-invoices', ProformaInvoiceController::class)->names('proforma_invoices');
     Route::post('proforma-invoices/{proformaInvoice}/approve', [ProformaInvoiceController::class, 'approve'])->name('proforma_invoices.approve');
     Route::post('proforma-invoices/{proformaInvoice}/reject', [ProformaInvoiceController::class, 'reject'])->name('proforma_invoices.reject');
@@ -234,9 +270,11 @@ Route::middleware('auth')->group(function () {
     Route::post('proforma-invoices/{proformaInvoice}/lines/{line}/reject', [ProformaInvoiceController::class, 'rejectLine'])->name('proforma_invoices.reject_line');
 
     // Estimasi
+    Route::get('estimasis/export-excel', [EstimasiController::class, 'exportExcel'])->name('estimasis.export_excel');
     Route::resource('estimasis', EstimasiController::class)->except(['edit', 'update', 'destroy']);
     Route::post('estimasis/{estimasi}/approve', [EstimasiController::class, 'approve'])->name('estimasis.approve');
     Route::post('estimasis/{estimasi}/reject', [EstimasiController::class, 'reject'])->name('estimasis.reject');
+    Route::post('estimasis/{estimasi}/upload-approval', [EstimasiController::class, 'uploadApproval'])->name('estimasis.upload_approval');
     Route::get('estimasis/{estimasi}/print', [EstimasiController::class, 'print'])->name('estimasis.print')->middleware('signed');
 
 
@@ -246,6 +284,7 @@ Route::middleware('auth')->group(function () {
         Route::get('stocks/export', [StockController::class, 'export'])->name('stocks.export');
         Route::get('stocks/export-prices', [StockController::class, 'exportWithPrices'])->name('stocks.export_prices');
         Route::get('stocks/transactions', [StockController::class, 'transactions'])->name('stocks.transactions');
+        Route::get('stocks/transactions/export', [StockController::class, 'exportTransactions'])->name('stocks.transactions.export');
         Route::post('stocks/adjust', [StockController::class, 'adjust'])->middleware('role.permission:stocks,adjust')->name('stocks.adjust');
     });
 

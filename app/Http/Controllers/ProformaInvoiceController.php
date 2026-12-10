@@ -7,6 +7,7 @@ use App\Models\ProformaInvoice;
 use App\Models\User;
 use App\Models\WorkOrder;
 use App\Models\AuditLog;
+use App\Helpers\ExcelExporter;
 use App\Helpers\PermissionHelper;
 use App\Services\NotificationService;
 use Illuminate\Http\Request;
@@ -14,16 +15,23 @@ use Illuminate\Support\Facades\DB;
 
 class ProformaInvoiceController extends Controller
 {
+    private const STATUSES = [
+        'pending_approval' => 'Pending Approval',
+        'approved'         => 'Approved',
+        'rejected'         => 'Rejected',
+        'no_discount'      => 'No Discount',
+    ];
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 
-    /** Returns the single Manager and single Director users used for auto-assignment. */
+    /** Returns the Sigit user and a Director user used for auto-assignment. */
     private function getApprovers(): array
     {
-        $manager  = User::whereRaw("FIND_IN_SET('manager', REPLACE(role,'|',','))")->orderBy('name')->first();
+        $sigit    = User::where('name', 'like', '%Sigit%')->first();
         $director = User::whereRaw("FIND_IN_SET('director', REPLACE(role,'|',','))")->orderBy('name')->first();
-        return compact('manager', 'director');
+        return compact('sigit', 'director');
     }
 
     /**
@@ -81,15 +89,15 @@ class ProformaInvoiceController extends Controller
      * Shared per-line approver role validation.
      * Returns an errors array (field => message) or empty array if valid.
      */
-    /** Validates that the system has a manager and director configured. */
-    private function validateApproversExist(): array
+    /** Validates that the system has Sigit and, when needed, a Director configured. */
+    private function validateApproversExist(bool $needsDirector = true): array
     {
         $errors = [];
         $approvers = $this->getApprovers();
-        if (!$approvers['manager']) {
-            $errors['approver'] = 'No Manager user found. Please configure a user with the Manager role.';
+        if (!$approvers['sigit']) {
+            $errors['approver'] = 'No Sigit user found. Please configure a user with Sigit in their name.';
         }
-        if (!$approvers['director']) {
+        if ($needsDirector && !$approvers['director']) {
             $errors['approver'] = ($errors['approver'] ?? '') . ' No Director user found. Please configure a user with the Director role.';
         }
         return $errors;
@@ -122,19 +130,81 @@ class ProformaInvoiceController extends Controller
         }
     }
 
-    public function index()
+    public function index(Request $request)
     {
         $user = auth()->user();
 
-        $proformas = ProformaInvoice::with(['workOrder.customer', 'creator', 'discountLines'])
-            ->orderBy('created_at', 'desc')
-            ->get();
+        $month  = $request->input('month');
+        $year   = $request->input('year');
+        $status = $request->input('status');
+
+        $query = ProformaInvoice::with(['workOrder.customer', 'creator', 'discountLines']);
+
+        if ($month) {
+            $query->whereMonth('created_at', (int) $month);
+        }
+        if ($year) {
+            $query->whereYear('created_at', (int) $year);
+        }
+        if ($status) {
+            $query->where('status', $status);
+        }
+
+        $proformas = $query->orderBy('created_at', 'desc')->get();
 
         foreach ($proformas as $pf) {
             $pf->pendingMyApproval = $pf->isPendingMyApproval($user->id);
         }
 
-        return view('proforma_invoices.index', compact('proformas'));
+        $allYears = ProformaInvoice::selectRaw('YEAR(created_at) as year')
+            ->distinct()->orderBy('year', 'desc')->pluck('year');
+        $statuses = self::STATUSES;
+
+        return view('proforma_invoices.index', compact('proformas', 'month', 'year', 'status', 'allYears', 'statuses'));
+    }
+
+    public function exportExcel(Request $request)
+    {
+        $month  = $request->input('month');
+        $year   = $request->input('year');
+        $status = $request->input('status');
+
+        $query = ProformaInvoice::with(['workOrder.customer', 'creator']);
+
+        if ($month) {
+            $query->whereMonth('created_at', (int) $month);
+        }
+        if ($year) {
+            $query->whereYear('created_at', (int) $year);
+        }
+        if ($status) {
+            $query->where('status', $status);
+        }
+
+        $proformas = $query->orderBy('created_at', 'desc')->get();
+
+        $rows = [];
+        foreach ($proformas as $pf) {
+            $rows[] = [
+                $pf->proforma_number,
+                $pf->workOrder->wo_number ?? '-',
+                optional($pf->workOrder->customer)->name ?? '-',
+                $pf->subtotal,
+                $pf->discount_amount,
+                $pf->total,
+                self::STATUSES[$pf->status] ?? ucwords(str_replace('_', ' ', $pf->status)),
+                optional($pf->creator)->name ?? '-',
+                $pf->created_at->format('Y-m-d'),
+            ];
+        }
+
+        return ExcelExporter::download(
+            'Proforma Invoices',
+            ['Proforma #', 'Work Order', 'Customer', 'Subtotal (Rp)', 'Discount (Rp)', 'Total (Rp)', 'Status', 'Created By', 'Date'],
+            $rows,
+            ['A' => 20, 'B' => 16, 'C' => 30, 'D' => 16, 'E' => 16, 'F' => 16, 'G' => 18, 'H' => 18, 'I' => 12],
+            'Proforma-Invoices-' . now()->format('Ymd') . '.xlsx'
+        );
     }
 
     public function create(Request $request)
@@ -164,7 +234,7 @@ class ProformaInvoiceController extends Controller
             'workOrders'          => $workOrders,
             'woDetails'           => $woDetails,
             'selectedWorkOrderId' => $selectedWorkOrderId,
-            'approverManager'     => $approvers['manager'],
+            'approverManager'     => $approvers['sigit'],
             'approverDirector'    => $approvers['director'],
         ]);
     }
@@ -200,7 +270,8 @@ class ProformaInvoiceController extends Controller
         }
 
         if ($hasLines) {
-            $approverErrors = $this->validateApproversExist();
+            $needsDirector = collect($validated['lines'])->some(fn($line) => (float) $line['discount_percentage'] > 20);
+            $approverErrors = $this->validateApproversExist($needsDirector);
             if (!empty($approverErrors)) {
                 return back()->withInput()->withErrors($approverErrors);
             }
@@ -287,7 +358,7 @@ class ProformaInvoiceController extends Controller
                         'final_price'         => $origPrice - $discountAmt,
                         'status'              => 'pending_approval',
                         'approvals_required'  => $pct <= 20 ? 1 : 2,
-                        'approver1_id'        => $approvers['manager']->id,
+                        'approver1_id'        => $approvers['sigit']->id,
                         'approver2_id'        => $pct > 20 ? $approvers['director']->id : null,
                         'approver3_id'        => null,
                     ]);
@@ -344,7 +415,7 @@ class ProformaInvoiceController extends Controller
         return view('proforma_invoices.edit', [
             'proformaInvoice'  => $proformaInvoice,
             'woDetails'        => $woDetails,
-            'approverManager'  => $approvers['manager'],
+            'approverManager'  => $approvers['sigit'],
             'approverDirector' => $approvers['director'],
         ]);
     }
@@ -389,7 +460,8 @@ class ProformaInvoiceController extends Controller
         }
 
         if ($hasLines) {
-            $approverErrors = $this->validateApproversExist();
+            $needsDirector = collect($validated['lines'])->some(fn($line) => (float) $line['discount_percentage'] > 20);
+            $approverErrors = $this->validateApproversExist($needsDirector);
             if (!empty($approverErrors)) {
                 return back()->withInput()->withErrors($approverErrors);
             }
@@ -448,7 +520,7 @@ class ProformaInvoiceController extends Controller
                     'final_price'         => $origPrice - $discountAmt,
                     'status'              => 'pending_approval',
                     'approvals_required'  => $pct <= 20 ? 1 : 2,
-                    'approver1_id'        => $approvers['manager']->id,
+                    'approver1_id'        => $approvers['sigit']->id,
                     'approver2_id'        => $pct > 20 ? $approvers['director']->id : null,
                     'approver3_id'        => null,
                 ]);

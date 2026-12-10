@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\ExcelExporter;
 use App\Helpers\PermissionHelper;
 use App\Models\Receivable;
 use App\Models\ReceivableItem;
@@ -17,6 +18,13 @@ use Illuminate\Support\Facades\DB;
 
 class ReceivableController extends Controller
 {
+    private const STATUSES = [
+        'on_progress'      => 'On Progress',
+        'partial_received' => 'Partial Received',
+        'completed'        => 'Completed',
+        'cancelled'        => 'Cancelled',
+    ];
+
     /**
      * Display a listing of the resource.
      */
@@ -26,9 +34,9 @@ class ReceivableController extends Controller
             return PermissionHelper::denyAccess('receivables', 'view');
         }
 
-        $month    = $request->input('month');
-        $year     = $request->input('year', date('Y'));
-        $category = $request->input('category');
+        $month  = $request->input('month');
+        $year   = $request->input('year', date('Y'));
+        $status = $request->input('status');
 
         $query = Receivable::with(['purchaseOrder.supplier', 'supplier'])
             ->orderBy('received_date', 'desc')
@@ -40,20 +48,72 @@ class ReceivableController extends Controller
         if ($year) {
             $query->whereYear('received_date', (int) $year);
         }
-        if ($category) {
-            $query->whereHas('items.item', function ($q) use ($category) {
-                $q->where('item_type', $category);
-            });
+        if ($status) {
+            $query->where('status', $status);
         }
 
         $receivables = $query->paginate(25)->appends($request->query());
 
         $allYears = Receivable::selectRaw('YEAR(received_date) as year')
             ->distinct()->orderBy('year', 'desc')->pluck('year');
-        $categories = DB::table('items')->select('item_type')
-            ->distinct()->orderBy('item_type')->pluck('item_type');
+        $statuses = self::STATUSES;
 
-        return view('receivables.index', compact('receivables', 'month', 'year', 'category', 'allYears', 'categories'));
+        return view('receivables.index', compact('receivables', 'month', 'year', 'status', 'allYears', 'statuses'));
+    }
+
+    public function exportExcel(Request $request)
+    {
+        if (!PermissionHelper::canView('receivables')) {
+            return PermissionHelper::denyAccess('receivables', 'view');
+        }
+
+        $month  = $request->input('month');
+        $year   = $request->input('year', date('Y'));
+        $status = $request->input('status');
+
+        $query = Receivable::with(['purchaseOrder.supplier', 'supplier'])
+            ->orderBy('received_date', 'desc')
+            ->orderBy('id', 'desc');
+
+        if ($month) {
+            $query->whereMonth('received_date', (int) $month);
+        }
+        if ($year) {
+            $query->whereYear('received_date', (int) $year);
+        }
+        if ($status) {
+            $query->where('status', $status);
+        }
+
+        $receivables = $query->get();
+
+        $rows = [];
+        foreach ($receivables as $receivable) {
+            $supplier = '-';
+            if ($receivable->purchaseOrder && $receivable->purchaseOrder->id) {
+                $supplier = $receivable->purchaseOrder->supplier->name ?? ($receivable->purchaseOrder->supplier_name ?? '-');
+            } elseif ($receivable->supplier) {
+                $supplier = $receivable->supplier->name;
+            } elseif ($receivable->supplier_name) {
+                $supplier = $receivable->supplier_name;
+            }
+
+            $rows[] = [
+                $receivable->receive_number,
+                ($receivable->purchaseOrder && $receivable->purchaseOrder->id) ? $receivable->purchaseOrder->po_number : '-',
+                $supplier,
+                $receivable->received_date->format('Y-m-d'),
+                self::STATUSES[$receivable->status] ?? ucwords(str_replace('_', ' ', $receivable->status)),
+            ];
+        }
+
+        return ExcelExporter::download(
+            'Bon In',
+            ['Bon In #', 'PO Number', 'Supplier', 'Received Date', 'Status'],
+            $rows,
+            ['A' => 20, 'B' => 20, 'C' => 30, 'D' => 14, 'E' => 18],
+            'Bon-In-' . now()->format('Ymd') . '.xlsx'
+        );
     }
 
     /**
@@ -428,10 +488,6 @@ class ReceivableController extends Controller
             'items.*.quantity_received' => 'required|numeric|min:0',
         ];
 
-        if (!$receivable->purchase_order_id) {
-            $rules['items.*.unit_price'] = 'required|numeric|min:0';
-        }
-
         $validated = $request->validate($rules);
 
         DB::beginTransaction();
@@ -458,7 +514,7 @@ class ReceivableController extends Controller
             $poDetails = null;
             if ($receivable->purchase_order_id) {
                 $purchaseOrder = PurchaseOrder::with('details')->findOrFail($receivable->purchase_order_id);
-                $poDetails = $purchaseOrder->details->keyBy(fn ($detail) => $detail->item_id . '-' . $detail->uom_id);
+                $poDetails = $purchaseOrder->details->keyBy(fn($detail) => $detail->item_id . '-' . $detail->uom_id);
             }
 
             foreach ($validated['items'] as $item) {
@@ -602,7 +658,13 @@ class ReceivableController extends Controller
                 // Calculate average cost
                 if ($hasPO) {
                     // From PO: always use the PO detail price so warehouse cannot adjust the unit cost.
-                    $unitPrice = $poDetail ? (float) $poDetail->unit_price : 0;
+                    if ($poDetail && (float) $poDetail->quantity > 0) {
+                        $unitPrice = (float) $poDetail->total_price / (float) $poDetail->quantity;
+                    } elseif ($poDetail) {
+                        $unitPrice = (float) $poDetail->unit_price;
+                    } else {
+                        $unitPrice = 0;
+                    }
 
                     if ($unitPrice > 0 && $quantityInSmallestUom > 0) {
                         $taxMultiplier = ($po->include_ppn && $po->po_type === 'purchase_order') ? 1.11 : 1.0;
@@ -629,6 +691,7 @@ class ReceivableController extends Controller
                     'quantity'         => $quantityInSmallestUom,
                     'unit_cost'        => $receivedUnitCost,
                     'balance_after'    => $stock->quantity,
+                    'avg_cost_after'   => (float) $stock->avg_cost,
                     'location'         => 'default',
                     'reference_type'   => $hasPO ? 'PO' : 'BON_IN',
                     'reference_id'     => $hasPO ? $po->id : $receivable->id,

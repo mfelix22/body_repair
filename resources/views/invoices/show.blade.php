@@ -21,9 +21,15 @@
                                 </a>
                             @endif
                         @endif
+                        @if ((float) ($invoice->or_amount ?? 0) > 0 && $invoice->workOrder?->account_code === 'ASURANSI' && \App\Helpers\PermissionHelper::canPrint('invoices'))
+                            <a href="{{ \URL::temporarySignedRoute('invoices.kwitansiOr.print', now()->addMinutes(5), $invoice) }}"
+                                target="_blank" class="btn btn-warning btn-sm">
+                                <i class="fas fa-receipt"></i> Print Kwitansi OR
+                            </a>
+                        @endif
                         @if (
                             $invoice->status === 'on_progress' &&
-                                auth()->user()->hasAnyRole(['admin', 'super_admin']))
+                                \App\Helpers\PermissionHelper::canUpdate('invoices'))
                             <a href="{{ route('invoices.edit', $invoice) }}" class="btn btn-warning btn-sm">
                                 <i class="fas fa-edit"></i> Edit
                             </a>
@@ -135,7 +141,7 @@
                     </div>
 
 
-                    <hr>
+                    {{-- <hr>
                     <h6>Panels</h6>
                     <table class="table table-striped">
                         <thead>
@@ -158,10 +164,10 @@
                                 </tr>
                             @endforeach
                         </tbody>
-                    </table>
+                    </table> --}}
 
                     <hr>
-                    <h6>Labor</h6>
+                    <h6>Panels</h6>
                     <table class="table table-striped">
                         <thead>
                             <tr>
@@ -189,6 +195,40 @@
                         <small class="text-muted">Base labor: Rp {{ number_format($baseLabor, 0, ',', '.') }} (included in total).</small>
                     @endif
 
+                    @php
+                        $spareparts = $invoice->workOrder->items->whereNotNull('total_price');
+                    @endphp
+                    @if ($spareparts->isNotEmpty())
+                        <hr>
+                        <h6>Sparepart yang Digunakan</h6>
+                        <table class="table table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Code</th>
+                                    <th>Sparepart</th>
+                                    <th class="text-center">Qty</th>
+                                    <th>UOM</th>
+                                    <th class="text-right">Harga Satuan (Rp)</th>
+                                    <th class="text-right">Total (Rp)</th>
+                                    <th>Remark</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($spareparts as $woItem)
+                                    <tr>
+                                        <td>{{ $woItem->item?->code ?? '—' }}</td>
+                                        <td>{{ $woItem->item?->name ?? '—' }}</td>
+                                        <td class="text-center">{{ number_format($woItem->actual_quantity ?? $woItem->demand_quantity, 2) }}</td>
+                                        <td>{{ $woItem->uom?->code ?? optional($woItem->item?->smallestUom)->name ?? '-' }}</td>
+                                        <td class="text-right">{{ $woItem->unit_price ? number_format($woItem->unit_price, 0, ',', '.') : '—' }}</td>
+                                        <td class="text-right"><strong>{{ $woItem->total_price ? number_format($woItem->total_price, 0, ',', '.') : '—' }}</strong></td>
+                                        <td>{{ $woItem->remark ?? '-' }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    @endif
+
                     <hr>
                     <div class="row">
                         <div class="col-md-6"></div>
@@ -198,12 +238,31 @@
                                     <th width="50%">Subtotal:</th>
                                     <td><strong>Rp {{ number_format($invoice->subtotal, 0, ',', '.') }}</strong></td>
                                 </tr>
+                                @if ($invoice->workOrder->usesEstimasiDiscount() && $invoice->workOrder->activeEstimasi)
+                                    <tr>
+                                        <th>Estimasi Discount:</th>
+                                        <td>
+                                            Panel {{ number_format($invoice->workOrder->estimasi_discount_percentage_panel, 2) }}%
+                                            @if ($invoice->workOrder->estimasi_discount_percentage_sparepart > 0)
+                                                / Sparepart {{ number_format($invoice->workOrder->estimasi_discount_percentage_sparepart, 2) }}%
+                                            @endif
+                                            <small class="text-muted">({{ $invoice->workOrder->activeEstimasi->estimasi_number }})</small>
+                                        </td>
+                                    </tr>
+                                @endif
                                 <tr>
                                     <th>Discount:</th>
                                     <td><strong>{{ number_format($invoice->discount_percentage ?? 0, 2) }}% (-Rp
                                             {{ number_format($invoice->discount_amount, 0, ',', '.') }})</strong>
                                     </td>
                                 </tr>
+                                @if ((float) ($invoice->materai ?? 0) > 0)
+                                    <tr>
+                                        <th>Materai:</th>
+                                        <td><strong class="text-success">+ Rp
+                                                {{ number_format($invoice->materai, 0, ',', '.') }}</strong></td>
+                                    </tr>
+                                @endif
                                 <tr style="border-top: 2px solid #dee2e6; font-size: 1.3em;">
                                     <th>Grand Total:</th>
                                     <td><strong>Rp {{ number_format($invoice->grand_total, 0, ',', '.') }}</strong></td>

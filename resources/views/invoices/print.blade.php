@@ -325,6 +325,8 @@
         $subtotal = (float) $invoice->subtotal;
         $discountPercentage = (float) ($invoice->discount_percentage ?? 0);
         $discountAmount = (float) ($invoice->discount_amount ?? 0);
+        $orAmount = (float) ($invoice->or_amount ?? 0);
+        $materai = (float) ($invoice->materai ?? 0);
         $grandTotal = (float) $invoice->grand_total;
 
         // Panels & labors
@@ -342,6 +344,17 @@
 
         $voucherAmt = $proforma ? (float) ($proforma->voucher_amount ?? 0) : 0;
         $lineDiscAmt = $discountAmount - $voucherAmt;
+
+        // Estimasi discount percentages (0 for WOs not governed by an Estimasi)
+        $panelPct = $wo->usesEstimasiDiscount() ? (float) ($wo->estimasi_discount_percentage_panel ?? 0) : 0;
+        $sparepartPct = $wo->usesEstimasiDiscount() ? (float) ($wo->estimasi_discount_percentage_sparepart ?? 0) : 0;
+
+        // Net discounted section totals
+        $sparepartTotal = (float) $wo->items->whereNotNull('total_price')->sum('total_price');
+        $discountedPanelTotal = round(($panelTotal + $baseLaborTotal) * (1 - $panelPct / 100), 2);
+        $discountedExtraLaborTotal = round($extraLaborTotal * (1 - $panelPct / 100), 2);
+        $discountedSparepartTotal = round($sparepartTotal * (1 - $sparepartPct / 100), 2);
+        $discountedSubtotal = $discountedPanelTotal + $discountedExtraLaborTotal + $discountedSparepartTotal;
     @endphp
 
     {{-- ===== PRINT BUTTON ===== --}}
@@ -426,26 +439,45 @@
                         <td>Customer Name</td>
                         <td>:</td>
                         <td class="val">
-                            {{ $invoice->customer->name ?? '-' }}
-                            @if ($invoice->qq)
-                                - {{ $invoice->qq }}
+                            @if ($wo->account_code === 'ASURANSI' && $wo->insurance)
+                                {{ $wo->insurance->name }} - {{ $invoice->customer->name ?? '-' }}
+                            @else
+                                {{ $invoice->customer->name ?? '-' }}
                             @endif
                         </td>
                     </tr>
                     <tr>
                         <td>Address</td>
                         <td>:</td>
-                        <td class="val">{{ $invoice->customer->address ?? '-' }}</td>
+                        <td class="val">
+                            @if ($wo->account_code === 'ASURANSI' && $wo->insurance)
+                                {{ $wo->insurance?->address ?? $invoice->customer->address ?? '-' }}
+                            @else
+                                {{ $invoice->customer->address ?? '-' }}
+                            @endif
+                        </td>
                     </tr>
                     <tr>
                         <td>Phone</td>
                         <td>:</td>
-                        <td class="val">{{ $invoice->customer->phone ?? '-' }}</td>
+                        <td class="val">
+                            @if ($wo->account_code === 'ASURANSI' && $wo->insurance)
+                                {{ $wo->insurance?->phone ?? $invoice->customer->phone ?? '-' }}
+                            @else
+                                {{ $invoice->customer->phone ?? '-' }}
+                            @endif
+                        </td>
                     </tr>
                     <tr>
                         <td>NPWP</td>
                         <td>:</td>
-                        <td class="val">{{ $invoice->customer->npwp ?? '-' }}</td>
+                        <td class="val">
+                            @if ($wo->account_code === 'ASURANSI' && $wo->insurance)
+                                {{ $wo->insurance?->npwp ?? '-' }}
+                            @else
+                                {{ $invoice->customer->npwp ?? '-' }}
+                            @endif
+                        </td>
                     </tr>
                     <tr>
                         <td>Invoice Date</td>
@@ -457,6 +489,8 @@
         </tr>
     </table>
 
+    {{-- ===== PANEL TABLE ===== --}}
+    @if ($baseLabors->isNotEmpty())
     <div class="section-label">Panel yang Dikerjakan</div>
     <table class="items-table">
         <thead>
@@ -470,54 +504,21 @@
             </tr>
         </thead>
         <tbody>
-            @forelse ($basePanels as $panel)
-                <tr>
-                    <td>{{ $panel->panel?->panel_code ?? '-' }}</td>
-                    <td>{{ $panel->description }}</td>
-                    <td class="text-center">{{ number_format($panel->qty, 0) }}</td>
-                    <td class="text-right">Rp {{ number_format($panel->rate ?? 0, 0, ',', '.') }}</td>
-                    <td class="text-center">
-                        @php
-                            $panelDisc = $lineDiscAmt > 0 && $basePanels->count() > 0
-                                ? round($lineDiscAmt / $basePanels->count())
-                                : 0;
-                        @endphp
-                        {{ $panelDisc > 0 ? number_format($discountPercentage, 1).'%' : '-' }}
-                    </td>
-                    <td class="text-right">Rp {{ number_format($panel->total_price ?? 0, 0, ',', '.') }}</td>
-                </tr>
-            @empty
-                <tr><td colspan="6" class="text-center" style="color:#999;">—</td></tr>
-            @endforelse
-            @for ($i = $basePanels->count(); $i < 3; $i++)
-                <tr class="empty-row"><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>
-            @endfor
-        </tbody>
-    </table>
-
-    {{-- ===== BASE LABOR TABLE ===== --}}
-    @if ($baseLabors->isNotEmpty())
-    <div class="section-label">Labor yang Dikerjakan</div>
-    <table class="items-table">
-        <thead>
-            <tr>
-                <th style="width:12%">Labor Code</th>
-                <th style="width:38%">Labor</th>
-                <th style="width:8%" class="text-center">Qty</th>
-                <th style="width:18%">Rate</th>
-                <th style="width:10%">Discount</th>
-                <th style="width:14%">Total</th>
-            </tr>
-        </thead>
-        <tbody>
             @foreach ($baseLabors as $labor)
                 <tr>
                     <td>{{ $labor->labor?->labor_code ?? '-' }}</td>
                     <td>{{ $labor->description }}</td>
                     <td class="text-center">{{ number_format($labor->qty, 0) }}</td>
                     <td class="text-right">Rp {{ number_format($labor->rate ?? 0, 0, ',', '.') }}</td>
-                    <td class="text-center">-</td>
-                    <td class="text-right">Rp {{ number_format($labor->total_price ?? 0, 0, ',', '.') }}</td>
+                    <td class="text-center">
+                        @if ($wo->usesEstimasiDiscount() && $wo->estimasi_discount_percentage_panel > 0)
+                            {{ number_format($wo->estimasi_discount_percentage_panel, 2) }}%
+                        @else
+                            -
+                        @endif
+                    </td>
+                    @php $laborNet = round((float) ($labor->total_price ?? 0) * (1 - $panelPct / 100), 2); @endphp
+                    <td class="text-right">Rp {{ number_format($laborNet, 0, ',', '.') }}</td>
                 </tr>
             @endforeach
         </tbody>
@@ -545,8 +546,15 @@
                     <td>{{ $labor->description }}</td>
                     <td class="text-center">{{ number_format($labor->qty, 0) }}</td>
                     <td class="text-right">Rp {{ number_format($labor->rate ?? 0, 0, ',', '.') }}</td>
-                    <td class="text-center">-</td>
-                    <td class="text-right">Rp {{ number_format($labor->total_price ?? 0, 0, ',', '.') }}</td>
+                    <td class="text-center">
+                        @if ($wo->usesEstimasiDiscount() && $wo->estimasi_discount_percentage_panel > 0)
+                            {{ number_format($wo->estimasi_discount_percentage_panel, 2) }}%
+                        @else
+                            -
+                        @endif
+                    </td>
+                    @php $extraNet = round((float) ($labor->total_price ?? 0) * (1 - $panelPct / 100), 2); @endphp
+                    <td class="text-right">Rp {{ number_format($extraNet, 0, ',', '.') }}</td>
                 </tr>
             @endforeach
             @if ($hasLines)
@@ -563,6 +571,45 @@
                     </tr>
                 @endforeach
             @endif
+        </tbody>
+    </table>
+    @endif
+
+    {{-- ===== SPAREPART TABLE ===== --}}
+    @php
+        $spareparts = $wo->items->whereNotNull('total_price');
+    @endphp
+    @if ($spareparts->isNotEmpty())
+    <div class="section-label">Sparepart yang Digunakan</div>
+    <table class="items-table">
+        <thead>
+            <tr>
+                <th style="width:12%">Item Code</th>
+                <th style="width:38%">Sparepart</th>
+                <th style="width:8%" class="text-center">Qty</th>
+                <th style="width:18%" class="text-center">UOM</th>
+                <th style="width:10%" class="text-center">Discount</th>
+                <th style="width:14%">Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach ($spareparts as $woItem)
+                <tr>
+                    <td>{{ $woItem->item?->code ?? '-' }}</td>
+                    <td>{{ $woItem->item?->name ?? '-' }}</td>
+                    <td class="text-center">{{ number_format($woItem->actual_quantity ?? $woItem->demand_quantity, 0) }}</td>
+                    <td class="text-center">{{ $woItem->uom?->code ?? optional($woItem->item?->smallestUom)->code ?? '-' }}</td>
+                    <td class="text-center">
+                        @if ($wo->usesEstimasiDiscount() && $wo->estimasi_discount_percentage_sparepart > 0)
+                            {{ number_format($wo->estimasi_discount_percentage_sparepart, 2) }}%
+                        @else
+                            -
+                        @endif
+                    </td>
+                    @php $spareNet = round((float) ($woItem->total_price ?? 0) * (1 - $sparepartPct / 100), 2); @endphp
+                    <td class="text-right">Rp {{ number_format($spareNet, 0, ',', '.') }}</td>
+                </tr>
+            @endforeach
         </tbody>
     </table>
     @endif
@@ -587,7 +634,7 @@
                         <strong>Pembayaran Melalui</strong>
                     @endif
                     <br>
-                    Rekening BCA : <strong>088 869 5080</strong><br>
+                    Rekening BCA : <strong>012-8585-080</strong><br>
                     a.n <strong>PT Hartono Auto Studio</strong>
                 </div>
             </td>
@@ -595,25 +642,19 @@
                 <table class="totals-table">
                     <tr>
                         <td style="width:45%"><strong>Total Panel</strong></td>
-                        <td class="text-right">Rp {{ number_format($panelTotal, 0, ',', '.') }}</td>
+                        <td class="text-right">Rp {{ number_format($discountedPanelTotal, 0, ',', '.') }}</td>
                     </tr>
-                    @if ($baseLaborTotal > 0)
-                        <tr>
-                            <td><strong>Total Labor</strong></td>
-                            <td class="text-right">Rp {{ number_format($baseLaborTotal, 0, ',', '.') }}</td>
-                        </tr>
-                    @endif
                     @if ($extraLaborTotal > 0)
                         <tr>
                             <td><strong>Total Extra Labor</strong></td>
-                            <td class="text-right">Rp {{ number_format($extraLaborTotal, 0, ',', '.') }}</td>
+                            <td class="text-right">Rp {{ number_format($discountedExtraLaborTotal, 0, ',', '.') }}</td>
                         </tr>
                     @endif
                     <tr>
                         <td><strong>Subtotal</strong></td>
-                        <td class="text-right">Rp {{ number_format($subtotal, 0, ',', '.') }}</td>
+                        <td class="text-right">Rp {{ number_format($discountedSubtotal, 0, ',', '.') }}</td>
                     </tr>
-                    @if ($discountAmount > 0)
+                    @if ($discountAmount > 0 && !$wo->usesEstimasiDiscount())
                         @if ($lineDiscAmt > 0)
                             <tr>
                                 <td>
@@ -635,6 +676,12 @@
                                     {{ number_format($voucherAmt, 0, ',', '.') }}</td>
                             </tr>
                         @endif
+                    @endif
+                    @if ($materai > 0)
+                        <tr>
+                            <td><strong>Materai</strong></td>
+                            <td class="text-right" style="color:#060;">+ Rp {{ number_format($materai, 0, ',', '.') }}</td>
+                        </tr>
                     @endif
         <tr class="grand-total">
             <td><strong>Grand Total</strong></td>
@@ -667,17 +714,17 @@
             <td style="width:55%;">
                 <div class="company-footer">
                     <strong>PT Hartono Auto Studio</strong><br>
-                    Jl. Demak No. 166 - 168, Gundih, Kec. Bubutan, Surabaya, Jawa Timur, 60172<br>
+                    Jl. Daan Mogot Km. 1 No. 99, RT.6/RW.5, Duri Kepa, Kecamatan Kebon Jeruk, Kota Jakarta Barat, DKI Jakarta 11510<br>
                     Jam Buka: Senin-Jumat 08:00-17:00 Sabtu 08:00-13:00<br>
-                    <a href="mailto:hrautostudio@hartonomotor.com">hrautostudio@hartonomotor.com</a><br>
-                    +62 877 2095 5959
+                    <a href="mailto:has-jkt.insurance@hartonomotor.com">has-jkt.insurance@hartonomotor.com</a><br>
+                    +62 812 3459 3685
                 </div>
             </td>
             <td style="width:45%; text-align:right;">
                 <div class="sig-box">
                     <div class="sig-label">Signature &amp; Company Stamp</div>
                     <div class="sig-underline"></div>
-                    <div class="sig-name">( ___________________ )</div>
+                    <div class="sig-name">( Finance Dept. )</div>
                 </div>
             </td>
         </tr>

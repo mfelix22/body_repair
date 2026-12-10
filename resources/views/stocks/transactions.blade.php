@@ -10,8 +10,12 @@
                 <div class="card-header">
                     <h3 class="card-title">Stock Transactions</h3>
                     <div class="card-tools">
-                        <button type="button" class="btn btn-tool" data-toggle="collapse" data-target="#filterCollapse">
-                            <i class="fas fa-filter"></i> Filter
+                        <a href="{{ route('stocks.transactions.export', request()->only(['item_id', 'type', 'reference', 'month', 'year', 'category'])) }}"
+                            class="btn btn-tool d-inline-flex align-items-center text-success">
+                            <i class="fas fa-file-excel mr-1"></i>Export Excel
+                        </a>
+                        <button type="button" class="btn btn-tool d-inline-flex align-items-center" data-toggle="collapse" data-target="#filterCollapse">
+                            <i class="fas fa-filter mr-1"></i>Filter
                         </button>
                     </div>
                 </div>
@@ -140,6 +144,7 @@
                                 <th>Quantity</th>
                                 @if ($canViewCost)
                                     <th>Unit Cost</th>
+                                    <th>Avg Cost After</th>
                                 @endif
                                 <th>Calculation</th>
                                 <th>Balance</th>
@@ -175,6 +180,13 @@
                                         <td>
                                             @if ($transaction->unit_cost > 0)
                                                 <span class="text-monospace">Rp {{ number_format($transaction->unit_cost, 2) }}</span>
+                                            @else
+                                                <span class="text-muted">-</span>
+                                            @endif
+                                        </td>
+                                        <td>
+                                            @if ($transaction->avg_cost_after !== null)
+                                                <span class="text-monospace">Rp {{ number_format($transaction->avg_cost_after, 2) }}</span>
                                             @else
                                                 <span class="text-muted">-</span>
                                             @endif

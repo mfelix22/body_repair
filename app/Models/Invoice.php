@@ -22,6 +22,9 @@ class Invoice extends Model
         'cogm_material',
         'cogm_labor',
         'cogm',
+        'or_amount',
+        'materai',
+        'kwitansi_or_number',
         'status',
         'notes',
         'cancellation_reason',
@@ -38,6 +41,8 @@ class Invoice extends Model
         'cogm_material'       => 'decimal:2',
         'cogm_labor'          => 'decimal:2',
         'cogm'                => 'decimal:2',
+        'or_amount'           => 'decimal:2',
+        'materai'             => 'decimal:2',
     ];
 
     public function workOrder(): BelongsTo
@@ -65,7 +70,22 @@ class Invoice extends Model
      */
     public function calculateTotal(): void
     {
-        $this->grand_total = $this->subtotal + $this->tax_amount - $this->discount_amount;
+        $this->grand_total = $this->getGrandTotalAttribute($this->grand_total);
         $this->save();
+    }
+
+    /**
+     * Always compute grand_total as subtotal - discount + materai.
+     * The stored value is ignored so old invoices that had an OR deduction
+     * will still display the correct amount.
+     */
+    public function getGrandTotalAttribute($value)
+    {
+        return round(
+            (float) ($this->subtotal ?? 0)
+            - (float) ($this->discount_amount ?? 0)
+            + (float) ($this->materai ?? 0),
+            2
+        );
     }
 }

@@ -438,9 +438,10 @@
                         <td>Customer Name</td>
                         <td>:</td>
                         <td class="val">
-                            {{ $creditNote->customer->name ?? '-' }}
-                            @if ($creditNote->qq)
-                                - {{ $creditNote->qq }}
+                            @if ($wo->account_code === 'ASURANSI' && $wo->insurance)
+                                {{ $wo->insurance->name }} - {{ $creditNote->customer->name ?? '-' }}
+                            @else
+                                {{ $creditNote->customer->name ?? '-' }}
                             @endif
                         </td>
                     </tr>
@@ -705,7 +706,7 @@
             <td style="width:55%;">
                 <div class="company-footer">
                     <strong>PT Hartono Auto Studio</strong><br>
-                    Jl. Demak No. 166 - 168, Gundih, Kec. Bubutan, Surabaya, Jawa Timur, 60172<br>
+                    Jl. Daan Mogot Km. 1 No. 99, RT.6/RW.5, Duri Kepa, Kecamatan Kebon Jeruk, Kota Jakarta Barat, DKI Jakarta 11510<br>
                     Jam Buka: Senin-Jumat 08:00-17:00 Sabtu 08:00-13:00<br>
                     <a href="mailto:hrautostudio@hartonomotor.com">hrautostudio@hartonomotor.com</a><br>
                     +62 877 2095 5959

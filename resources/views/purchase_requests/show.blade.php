@@ -58,6 +58,19 @@
                                 <i class="fas fa-ban"></i> Cancel
                             </button>
                         @endif
+                        @php
+                            $canRevokePr =
+                                in_array($purchaseRequest->status, ['dept_head_approved', 'gm_approved', 'completed', 'printed']) &&
+                                !$purchaseRequest->purchaseOrders()->exists() &&
+                                (auth()->id() === $purchaseRequest->requested_by ||
+                                    auth()->user()->hasAnyRole(['admin', 'super_admin']));
+                        @endphp
+                        @if ($canRevokePr)
+                            <button type="button" class="btn btn-warning btn-sm" data-toggle="modal"
+                                data-target="#revokeApprovalModal">
+                                <i class="fas fa-undo-alt"></i> Send Back for Revision
+                            </button>
+                        @endif
                         @if (in_array($purchaseRequest->status, ['completed', 'printed']) &&
                                 (auth()->id() === $purchaseRequest->requested_by ||
                                     auth()->user()->hasAnyRole(['admin', 'super_admin'])))
@@ -124,7 +137,8 @@
                             @endif
                         @endif
                         <span
-                            class="badge badge-{{ in_array($purchaseRequest->status, ['dept_head_approved', 'gm_approved', 'completed', 'printed']) ? 'success' : (in_array($purchaseRequest->status, ['rejected', 'cancelled']) ? 'danger' : ($purchaseRequest->status === 'closed' ? 'dark' : 'secondary')) }}">
+                            class="badge badge-{{ in_array($purchaseRequest->status, ['dept_head_approved', 'gm_approved', 'completed', 'printed']) ? 'success' : (in_array($purchaseRequest->status, ['rejected', 'cancelled']) ? 'danger' : ($purchaseRequest->status === 'closed' ? 'dark' : 'secondary')) }}"
+                            style="padding: .2em .4em; line-height: 1;">
                             {{ $purchaseRequest->status === 'closed' ? 'Closed' : ucwords(str_replace('_', ' ', $purchaseRequest->status)) }}
                         </span>
                     </div>
@@ -151,7 +165,8 @@
                                 <tr>
                                     <th>Status:</th>
                                     <td><span
-                                            class="badge badge-{{ in_array($purchaseRequest->status, ['dept_head_approved', 'gm_approved', 'completed', 'printed']) ? 'success' : ($purchaseRequest->status === 'rejected' ? 'danger' : ($purchaseRequest->status === 'closed' ? 'dark' : 'secondary')) }}">
+                                            class="badge badge-{{ in_array($purchaseRequest->status, ['dept_head_approved', 'gm_approved', 'completed', 'printed']) ? 'success' : ($purchaseRequest->status === 'rejected' ? 'danger' : ($purchaseRequest->status === 'closed' ? 'dark' : 'secondary')) }}"
+                                            style="padding: .2em .4em; line-height: 1;">
                                             {{ $purchaseRequest->status === 'closed' ? 'Closed' : ucwords(str_replace('_', ' ', $purchaseRequest->status)) }}
                                         </span>
                                     </td>
@@ -274,6 +289,16 @@
                                 </tr>
 
                             </table>
+                            @if ($purchaseRequest->revoked_at && auth()->user()->hasAnyRole(['admin', 'super_admin', 'manager', 'director', 'purchasing']))
+                                <div class="alert alert-warning mb-0">
+                                    <strong><i class="fas fa-undo-alt"></i> Sent Back for Revision:</strong>
+                                    {{ optional($purchaseRequest->revoker)->name ?? '—' }}
+                                    <br>
+                                    <small class="text-muted">{{ $purchaseRequest->revoked_at->format('M d, Y H:i') }}</small>
+                                    <br>
+                                    <small><em>Reason: {{ $purchaseRequest->revocation_reason }}</em></small>
+                                </div>
+                            @endif
                         </div>
                     </div>
 
@@ -347,16 +372,16 @@
                                         <td>{{ $detail->notes ?? '-' }}</td>
                                         <td>
                                             @if ($detail->isFullyOrdered())
-                                                <span class="badge badge-success" title="Fully ordered">
-                                                    <i class="fas fa-check-circle"></i> Complete
+                                                <span class="badge badge-success" title="Fully ordered" style="display: inline-flex !important; align-items: center; white-space: nowrap !important; padding: 0.5em 0.75em; font-size: 0.85em; border-radius: 0.5rem;">
+                                                    <i class="fas fa-check-circle" style="margin-right: 0.35em; line-height: 1;"></i> Complete
                                                 </span>
                                             @elseif ($detail->isPartiallyOrdered())
-                                                <span class="badge badge-warning" title="Partially ordered">
-                                                    <i class="fas fa-exclamation-circle"></i> Partial
+                                                <span class="badge badge-warning" title="Partially ordered" style="display: inline-flex !important; align-items: center; white-space: nowrap !important; padding: 0.5em 0.75em; font-size: 0.85em; border-radius: 0.5rem;">
+                                                    <i class="fas fa-exclamation-circle" style="margin-right: 0.35em; line-height: 1;"></i> Partial
                                                 </span>
                                             @else
-                                                <span class="badge badge-secondary" title="Not ordered yet">
-                                                    <i class="fas fa-minus-circle"></i> Not Ordered
+                                                <span class="badge" title="Not ordered yet" style="display: inline-flex !important; align-items: center; flex-wrap: nowrap; white-space: nowrap !important; background-color: #e9ecef; color: #6c757d; padding: 0.5em 0.75em; font-size: 0.85em; border-radius: 0.5rem; border: 1px solid #dee2e6;">
+                                                    <i class="fas fa-minus-circle" style="margin-right: 0.35em; line-height: 1;"></i> Not Ordered
                                                 </span>
                                             @endif
                                         </td>
@@ -512,6 +537,40 @@
             </div>
         @endif
     @endforeach
+
+    {{-- Revoke Approval Modal --}}
+    <div class="modal fade" id="revokeApprovalModal" tabindex="-1" role="dialog">
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <form action="{{ route('purchase_requests.revoke_approval', $purchaseRequest) }}" method="POST">
+                    @csrf
+                    <div class="modal-header bg-warning">
+                        <h5 class="modal-title"><i class="fas fa-undo-alt"></i> Send Back for Revision</h5>
+                        <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="alert alert-warning">
+                            <i class="fas fa-info-circle"></i>
+                            This will <strong>revoke all approvals</strong> and return
+                            <strong>{{ $purchaseRequest->pr_number }}</strong> to on progress for editing.
+                            The PPB/PPJ number is kept. Approval will need to start over after revision.
+                        </div>
+                        <div class="form-group">
+                            <label for="pr_revocation_reason">Reason for Revision <span class="text-danger">*</span></label>
+                            <textarea name="revocation_reason" id="pr_revocation_reason" class="form-control" rows="3"
+                                placeholder="e.g., Wrong quantity, item no longer needed, need to add items, etc." minlength="5" required></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+                        <button type="submit" class="btn btn-warning">
+                            <i class="fas fa-undo-alt"></i> Confirm — Send Back for Revision
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 
     {{-- Cancel Modal --}}
     <div class="modal fade" id="cancelPrModal" tabindex="-1" role="dialog">

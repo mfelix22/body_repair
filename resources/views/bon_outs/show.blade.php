@@ -46,6 +46,18 @@
                                 </button>
                             </form>
                         @endif
+                        @if (
+                            $bonOut->status === 'completed' &&
+                                !$bonOut->workOrder?->activeInvoice &&
+                                auth()->user()->hasAnyRole(['warehouse', 'admin', 'super_admin']))
+                            <form action="{{ route('bon_outs.cancel', $bonOut) }}" method="POST" class="d-inline"
+                                onsubmit="return confirm('Cancel this Bon Out? Issued quantities will be returned to stock and WO billing will be reverted.')">
+                                @csrf
+                                <button type="submit" class="btn btn-danger btn-sm">
+                                    <i class="fas fa-undo"></i> Cancel &amp; Return Stock
+                                </button>
+                            </form>
+                        @endif
                         <a href="{{ route('bon_outs.index') }}" class="btn btn-secondary btn-sm">
                             <i class="fas fa-arrow-left"></i> Back
                         </a>
@@ -162,6 +174,16 @@
                                         <td>{{ $bonOut->completed_at?->format('d M Y H:i') ?? '-' }}</td>
                                     </tr>
                                 @endif
+                                @if ($bonOut->status === 'cancelled')
+                                    <tr>
+                                        <th>Cancelled By:</th>
+                                        <td>{{ $bonOut->canceller->name ?? '-' }}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>Cancelled At:</th>
+                                        <td>{{ $bonOut->cancelled_at?->format('d M Y H:i') ?? '-' }}</td>
+                                    </tr>
+                                @endif
                             </table>
 
                             @if ($bonOut->status === 'on_progress')
@@ -182,6 +204,11 @@
                                         Leftover returned to stock. Invoice generated.
                                     @endif
                                 </div>
+                            @elseif ($bonOut->status === 'cancelled')
+                                <div class="alert alert-danger py-2">
+                                    <i class="fas fa-ban"></i>
+                                    Cancelled. Any issued stock has been returned to inventory.
+                                </div>
                             @endif
                         </div>
                     </div>
@@ -191,7 +218,7 @@
                         {{ $bonOut->bon_out_type == 3 ? 'Items Adjusted Out' : 'Material Usage' }}</h6>
                     @php
                         $hasExtraPricedItems =
-                            $bonOut->items->whereNull('work_order_item_id')->where('unit_price', '>', 0)->count() > 0;
+                            $bonOut->items->whereNull('work_order_item_id')->where('bon_out_section', 'E')->where('unit_price', '>', 0)->count() > 0;
                         $sectionLabels = [
                             'A' => 'DEMPUL',
                             'B' => 'CAT',
@@ -275,7 +302,7 @@
                                                             {{ number_format($leftover, 2) }} {{ $uomCode }}
                                                         </td>
                                                         <td class="text-right">
-                                                            @if ($isExtra && $bi->unit_price > 0)
+                                                            @if ($isExtra && $bi->bon_out_section === 'E' && $bi->unit_price > 0)
                                                                 <span class="badge badge-success">Billed</span>
                                                                 Rp {{ number_format($bi->unit_price, 0, ',', '.') }}
                                                                 <br><small class="text-muted">Total: Rp {{ number_format($actual * $bi->unit_price, 0, ',', '.') }}</small>

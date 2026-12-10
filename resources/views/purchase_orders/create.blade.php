@@ -144,7 +144,7 @@
                                     <label for="lokasi_pengerjaan">Lokasi Pengerjaan (Work Location)</label>
                                     <input type="text" name="lokasi_pengerjaan" id="lokasi_pengerjaan"
                                         class="form-control" placeholder="e.g., Workshop A, Bengkel Utama"
-                                        value="{{ old('lokasi_ engerjaan') }}">
+                                        value="{{ old('lokasi_pengerjaan') }}">
                                 </div>
                                 <div class="form-group" id="lokasi_pengiriman_field" style="display: none;">
                                     <label for="lokasi_pengiriman">Lokasi Pengiriman (Delivery Location)</label>
@@ -305,7 +305,7 @@
                                     <!-- For Purchase Order (Items) -->
                                     <div class="item-section" id="item-section-0" style="display: none; width: 100%;">
                                         <div class="row">
-                                            <div class="col-md-3">
+                                            <div class="col-md-5">
                                                 <label>Item</label>
                                                 <select name="items[0][item_id]" class="form-control item-select"
                                                     required>
@@ -338,20 +338,27 @@
                                                 <input type="number" name="items[0][quantity]" class="form-control qty"
                                                     step="0.01" min="0.01" required>
                                             </div>
-                                            <div class="col-md-2">
-                                                <label>Unit Price</label>
-                                                <input type="number" name="items[0][unit_price]"
-                                                    class="form-control price" step="0.01" min="0" required>
-                                            </div>
-                                            <div class="col-md-1">
-                                                <label>Total</label>
-                                                <input type="text" class="form-control total" readonly disabled>
-                                            </div>
-                                            <div class="col-md-1">
+                                            <div class="col-md-2 text-right">
                                                 <label>&nbsp;</label><br>
                                                 <button type="button"
                                                     class="btn btn-danger btn-sm remove-item">Remove</button>
                                             </div>
+                                        </div>
+                                        <div class="row mt-2">
+                                            <div class="col-md-4">
+                                                <label>Unit Price</label>
+                                                <input type="number" name="items[0][unit_price]"
+                                                    class="form-control price" step="0.01" min="0" required>
+                                            </div>
+                                            <input type="hidden" name="items[0][discount_percentage]"
+                                                class="discount-pct" value="0">
+                                            <input type="hidden" name="items[0][discount]" class="discount-amt"
+                                                value="0">
+                                            <div class="col-md-4">
+                                                <label>Total</label>
+                                                <input type="text" class="form-control total" readonly disabled>
+                                            </div>
+                                            <div class="col-md-4"></div>
                                         </div>
                                     </div>
 
@@ -359,7 +366,7 @@
                                     <div class="service-section" id="service-section-0"
                                         style="display: none; width: 100%;">
                                         <div class="row">
-                                            <div class="col-md-4">
+                                            <div class="col-md-9">
                                                 <label>Service Description <span class="text-danger">*</span></label>
                                                 <input type="text" name="items[0][service_description]"
                                                     class="form-control service-description"
@@ -370,20 +377,27 @@
                                                 <input type="number" name="items[0][quantity]" class="form-control qty"
                                                     step="0.01" min="0.01" required>
                                             </div>
-                                            <div class="col-md-2">
-                                                <label>Unit Price (Rp)</label>
-                                                <input type="number" name="items[0][unit_price]"
-                                                    class="form-control price" step="0.01" min="0" required>
-                                            </div>
-                                            <div class="col-md-2">
-                                                <label>Total</label>
-                                                <input type="text" class="form-control total" readonly disabled>
-                                            </div>
-                                            <div class="col-md-1">
+                                            <div class="col-md-2 text-right">
                                                 <label>&nbsp;</label><br>
                                                 <button type="button"
                                                     class="btn btn-danger btn-sm remove-item">Remove</button>
                                             </div>
+                                        </div>
+                                        <div class="row mt-2">
+                                            <div class="col-md-4">
+                                                <label>Unit Price (Rp)</label>
+                                                <input type="number" name="items[0][unit_price]"
+                                                    class="form-control price" step="0.01" min="0" required>
+                                            </div>
+                                            <input type="hidden" name="items[0][discount_percentage]"
+                                                class="discount-pct" value="0">
+                                            <input type="hidden" name="items[0][discount]" class="discount-amt"
+                                                value="0">
+                                            <div class="col-md-4">
+                                                <label>Total</label>
+                                                <input type="text" class="form-control total" readonly disabled>
+                                            </div>
+                                            <div class="col-md-4"></div>
                                         </div>
                                     </div>
                                 </div>
@@ -393,12 +407,13 @@
 
                         <div class="row mt-4">
                             <div class="col-md-4 offset-md-8">
+
                                 <div class="form-group">
-                                    <label for="discount">Diskon (Nominal) <small class="text-muted">bukan persentase</small></label>
-                                    <input type="number" name="discount" id="discount" class="form-control"
-                                        step="0.01" min="0" placeholder="Rp"
-                                        value="{{ old('discount', 0) }}">
+                                    <label for="global_discount_percentage">Diskon (%) <small class="text-muted">berlaku untuk semua item</small></label>
+                                    <input type="number" name="global_discount_percentage" id="global_discount_percentage" class="form-control"
+                                        step="0.01" min="0" max="100" placeholder="%" value="{{ old('global_discount_percentage', 0) }}">
                                 </div>
+
                                 <table class="table table-sm">
                                     <tr>
                                         <th>Subtotal:</th>
@@ -490,7 +505,7 @@
                     <div class="row">
                         <div class="service-section" id="service-section-${itemIndex}" style="width: 100%;">
                             <div class="row">
-                                <div class="col-md-4">
+                                <div class="col-md-9">
                                     <label>Service Description <span class="text-danger">*</span></label>
                                     <input type="text" name="items[${itemIndex}][service_description]" class="form-control service-description"
                                         placeholder="e.g., Cat Mobil, Poles ABC, Ganti Oli" required>
@@ -500,19 +515,24 @@
                                     <input type="number" name="items[${itemIndex}][quantity]" class="form-control qty"
                                         step="0.01" min="0.01" required>
                                 </div>
-                                <div class="col-md-2">
+                                <div class="col-md-2 text-right">
+                                    <label>&nbsp;</label><br>
+                                    <button type="button" class="btn btn-danger btn-sm remove-item">Remove</button>
+                                </div>
+                            </div>
+                            <div class="row mt-2">
+                                <div class="col-md-4">
                                     <label>Unit Price (Rp)</label>
                                     <input type="number" name="items[${itemIndex}][unit_price]" class="form-control price"
                                         step="0.01" min="0" required>
                                 </div>
-                                <div class="col-md-2">
+                                <input type="hidden" name="items[${itemIndex}][discount_percentage]" class="discount-pct" value="0">
+                                <input type="hidden" name="items[${itemIndex}][discount]" class="discount-amt" value="0">
+                                <div class="col-md-4">
                                     <label>Total</label>
                                     <input type="text" class="form-control total" readonly disabled>
                                 </div>
-                                <div class="col-md-1">
-                                    <label>&nbsp;</label><br>
-                                    <button type="button" class="btn btn-danger btn-sm remove-item">Remove</button>
-                                </div>
+                                <div class="col-md-4"></div>
                             </div>
                         </div>
                     </div>
@@ -528,7 +548,7 @@
                     <div class="row">
                         <div class="item-section" id="item-section-${itemIndex}" style="width: 100%;">
                             <div class="row">
-                                <div class="col-md-3">
+                                <div class="col-md-5">
                                     <label>Item</label>
                                     <select name="items[${itemIndex}][item_id]" class="form-control item-select" required>
                                         ${itemOptions}
@@ -552,19 +572,24 @@
                                     <input type="number" name="items[${itemIndex}][quantity]" class="form-control qty"
                                         step="0.01" min="0.01" required>
                                 </div>
-                                <div class="col-md-2">
+                                <div class="col-md-2 text-right">
+                                    <label>&nbsp;</label><br>
+                                    <button type="button" class="btn btn-danger btn-sm remove-item">Remove</button>
+                                </div>
+                            </div>
+                            <div class="row mt-2">
+                                <div class="col-md-4">
                                     <label>Unit Price</label>
                                     <input type="number" name="items[${itemIndex}][unit_price]" class="form-control price"
                                         step="0.01" min="0" required>
                                 </div>
-                                <div class="col-md-1">
+                                <input type="hidden" name="items[${itemIndex}][discount_percentage]" class="discount-pct" value="0">
+                                <input type="hidden" name="items[${itemIndex}][discount]" class="discount-amt" value="0">
+                                <div class="col-md-4">
                                     <label>Total</label>
                                     <input type="text" class="form-control total" readonly disabled>
                                 </div>
-                                <div class="col-md-1">
-                                    <label>&nbsp;</label><br>
-                                    <button type="button" class="btn btn-danger btn-sm remove-item">Remove</button>
-                                </div>
+                                <div class="col-md-4"></div>
                             </div>
                         </div>
                     </div>
@@ -574,6 +599,7 @@
             container.appendChild(newItemRow);
             itemIndex++;
             attachItemEventListeners();
+            applyGlobalDiscount();
         });
 
         function attachItemEventListeners() {
@@ -588,8 +614,8 @@
             });
 
             document.querySelectorAll('.qty, .price').forEach(input => {
-                input.removeEventListener('change', handlePriceChange);
-                input.addEventListener('change', handlePriceChange);
+                input.removeEventListener('input', handleLineChange);
+                input.addEventListener('input', handleLineChange);
             });
 
             document.querySelectorAll('.remove-item').forEach(btn => {
@@ -634,7 +660,7 @@
                 const price = getPriceForUom(uoms, uomSelect.value);
                 priceInput.value = price.toFixed(2);
                 const qty = parseFloat(row.querySelector('.qty').value) || 0;
-                totalInput.value = (qty * price).toFixed(2);
+                applyGlobalDiscount();
                 const selectedUom = uoms.find(u => String(u.uom_id) === String(uomSelect.value));
                 if (selectedUom && convInput) {
                     const masterConv = parseFloat(selectedUom.conversion_to_smallest || 1);
@@ -661,7 +687,7 @@
             priceInput.value = price.toFixed(2);
 
             const qty = parseFloat(row.querySelector('.qty').value) || 0;
-            totalInput.value = (qty * price).toFixed(2);
+            applyGlobalDiscount();
             const selectedUom = uoms.find(u => String(u.uom_id) === String(this.value));
             if (selectedUom && convInput) {
                 const masterConv = parseFloat(selectedUom.conversion_to_smallest || 1);
@@ -672,26 +698,45 @@
             }
         }
 
-        function handlePriceChange(e) {
-            const row = this.closest('.item-row');
-            const qtyInput = row.querySelector('.qty');
-            const priceInput = row.querySelector('.price');
-            const totalInput = row.querySelector('.total');
+        // Recalculates every item row's discount and total using the single global
+        // percentage discount, then refreshes the summary totals.
+        function applyGlobalDiscount() {
+            const pctFieldEl = document.getElementById('global_discount_percentage');
+            let pct = parseFloat(pctFieldEl?.value) || 0;
+            pct = Math.max(0, Math.min(100, pct));
 
-            if (qtyInput && priceInput && totalInput) {
-                const qty = parseFloat(qtyInput.value) || 0;
-                const price = parseFloat(priceInput.value) || 0;
-                const total = qty * price;
-                totalInput.value = total.toFixed(2);
-                updateSummary();
-            }
+            document.querySelectorAll('.item-row').forEach(row => {
+                const qty = parseFloat(row.querySelector('.qty')?.value) || 0;
+                const price = parseFloat(row.querySelector('.price')?.value) || 0;
+                const gross = qty * price;
+                const pctInput = row.querySelector('.discount-pct');
+                const amtInput = row.querySelector('.discount-amt');
+                const totalInput = row.querySelector('.total');
+
+                const disc = Math.round(gross * pct) / 100;
+
+                if (pctInput) pctInput.value = pct.toFixed(2);
+                if (amtInput) amtInput.value = disc.toFixed(2);
+                if (totalInput) totalInput.value = (gross - disc).toFixed(2);
+            });
+
+            updateSummary();
+        }
+
+        function handleLineChange(e) {
+            applyGlobalDiscount();
         }
 
         function updateSummary() {
-            const subtotal = Array.from(document.querySelectorAll('.item-row .total')).reduce((sum, input) => {
-                return sum + (parseFloat(input.value) || 0);
-            }, 0);
-            const discount = parseFloat(document.getElementById('discount').value) || 0;
+            let subtotal = 0;
+            let discount = 0;
+            document.querySelectorAll('.item-row').forEach(row => {
+                const qty = parseFloat(row.querySelector('.qty')?.value) || 0;
+                const price = parseFloat(row.querySelector('.price')?.value) || 0;
+                const disc = parseFloat(row.querySelector('.discount-amt')?.value) || 0;
+                subtotal += qty * price;
+                discount += disc;
+            });
             const total = Math.max(0, subtotal - discount);
 
             document.getElementById('summary-subtotal').textContent = 'Rp ' + subtotal.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -728,6 +773,12 @@
         }
 
         attachItemEventListeners();
+
+        const globalDiscountInput = document.getElementById('global_discount_percentage');
+        if (globalDiscountInput) {
+            globalDiscountInput.addEventListener('input', applyGlobalDiscount);
+        }
+        applyGlobalDiscount();
 
         // Warn on submit if any conversion overrides are active
         document.querySelector('form[action="{{ route("purchase_orders.store") }}"]')
@@ -812,7 +863,7 @@
                         <div class="service-section" id="service-section-${index}" style="width: 100%;">
                             <input type="hidden" name="items[${index}][purchase_request_detail_id]" value="${detail.id || ''}">
                             <div class="row">
-                                <div class="col-md-4">
+                                <div class="col-md-9">
                                     <label>Service Description <span class="text-danger">*</span></label>
                                     <input type="text" name="items[${index}][service_description]"
                                         class="form-control service-description"
@@ -824,20 +875,25 @@
                                     <input type="number" name="items[${index}][quantity]" class="form-control qty"
                                         step="0.01" min="0.01" value="${detail.quantity || 0}" required>
                                 </div>
-                                <div class="col-md-2">
+                                <div class="col-md-2 text-right">
+                                    <label>&nbsp;</label><br>
+                                    <button type="button" class="btn btn-danger btn-sm remove-item">Remove</button>
+                                </div>
+                            </div>
+                            <div class="row mt-2">
+                                <div class="col-md-4">
                                     <label>Unit Price (Rp)</label>
                                     <input type="number" name="items[${index}][unit_price]" class="form-control price"
                                         step="0.01" min="0" value="${detail.unit_price || 0}" required>
                                 </div>
-                                <div class="col-md-2">
+                                <input type="hidden" name="items[${index}][discount_percentage]" class="discount-pct" value="0">
+                                <input type="hidden" name="items[${index}][discount]" class="discount-amt" value="0">
+                                <div class="col-md-4">
                                     <label>Total</label>
                                     <input type="text" class="form-control total" readonly disabled
                                         value="${((detail.quantity || 0) * (detail.unit_price || 0)).toFixed(2)}">
                                 </div>
-                                <div class="col-md-1">
-                                    <label>&nbsp;</label><br>
-                                    <button type="button" class="btn btn-danger btn-sm remove-item">Remove</button>
-                                </div>
+                                <div class="col-md-4"></div>
                             </div>
                         </div>
                     </div>`;
@@ -880,7 +936,7 @@
                         <div class="item-section" id="item-section-${index}" style="width: 100%;">
                             <input type="hidden" name="items[${index}][purchase_request_detail_id]" value="${detail.id || ''}">
                             <div class="row">
-                                <div class="col-md-3">
+                                <div class="col-md-5">
                                     <label>Item</label>
                                     <select name="items[${index}][item_id]" class="form-control item-select select2-item" required style="width: 100%;">
                                         ${itemOptions}
@@ -905,20 +961,25 @@
                                     <input type="number" name="items[${index}][quantity]" class="form-control qty"
                                         step="0.01" min="0.01" value="${detail.quantity || 0}" required>
                                 </div>
-                                <div class="col-md-2">
+                                <div class="col-md-2 text-right">
+                                    <label>&nbsp;</label><br>
+                                    <button type="button" class="btn btn-danger btn-sm remove-item">Remove</button>
+                                </div>
+                            </div>
+                            <div class="row mt-2">
+                                <div class="col-md-4">
                                     <label>Unit Price</label>
                                     <input type="number" name="items[${index}][unit_price]" class="form-control price"
                                         step="0.01" min="0" value="${price.toFixed(2)}" required>
                                 </div>
-                                <div class="col-md-1">
+                                <input type="hidden" name="items[${index}][discount_percentage]" class="discount-pct" value="0">
+                                <input type="hidden" name="items[${index}][discount]" class="discount-amt" value="0">
+                                <div class="col-md-4">
                                     <label>Total</label>
                                     <input type="text" class="form-control total" readonly disabled
                                         value="${((detail.quantity || 0) * price).toFixed(2)}">
                                 </div>
-                                <div class="col-md-1">
-                                    <label>&nbsp;</label><br>
-                                    <button type="button" class="btn btn-danger btn-sm remove-item">Remove</button>
-                                </div>
+                                <div class="col-md-4"></div>
                             </div>
                         </div>
                     </div>`;
@@ -929,6 +990,7 @@
             });
 
             attachItemEventListeners();
+            applyGlobalDiscount();
             if (typeof initItemSelect2 === 'function') {
                 setTimeout(initItemSelect2, 50);
             }
@@ -1197,6 +1259,8 @@
                     const conversion = row.querySelector(`[name*="[conversion_to_smallest]"]`);
                     const remarks = row.querySelector(`[name*="[remarks]"]`);
                     const prDetailId = row.querySelector(`[name*="[purchase_request_detail_id]"]`);
+                    const discountPct = row.querySelector('input[name$="[discount_percentage]"]');
+                    const discountAmt = row.querySelector('input[name$="[discount]"]');
 
                     if (itemId) formData.append(`items[${index}][item_id]`, itemId.value);
                     if (uomId) formData.append(`items[${index}][uom_id]`, uomId.value);
@@ -1206,6 +1270,8 @@
                     if (conversion) formData.append(`items[${index}][conversion_to_smallest]`, conversion.value);
                     if (remarks) formData.append(`items[${index}][remarks]`, remarks.value);
                     if (prDetailId) formData.append(`items[${index}][purchase_request_detail_id]`, prDetailId.value);
+                    if (discountPct) formData.append(`items[${index}][discount_percentage]`, discountPct.value);
+                    if (discountAmt) formData.append(`items[${index}][discount]`, discountAmt.value);
                 });
 
                 fetch('{{ route("purchase_orders.preview") }}', {

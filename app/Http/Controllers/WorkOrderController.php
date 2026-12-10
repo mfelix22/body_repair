@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\ExcelExporter;
 use App\Helpers\PermissionHelper;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderItem;
@@ -12,21 +13,97 @@ use App\Models\AuditLog;
 use App\Models\Item;
 use App\Models\ItemUOM;
 use App\Models\Labor;
-use App\Models\Panel;
+use App\Models\Insurance;
+use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class WorkOrderController extends Controller
 {
-    public function index()
+    private const STATUSES = [
+        'on_progress'          => 'Pending',
+        'in_progress'          => 'Working',
+        'completed'            => 'Completed',
+        'invoiced'             => 'Invoiced',
+        'pending_cancellation' => 'Pending Cancellation',
+        'cancelled'            => 'Cancelled',
+    ];
+
+    public function index(Request $request)
     {
-        $wos = WorkOrder::with(['customer', 'creator', 'proformaInvoice'])
+        $month  = $request->input('month');
+        $year   = $request->input('year');
+        $status = $request->input('status');
+
+        $query = WorkOrder::with(['customer', 'creator', 'proformaInvoice'])
             ->withCount(['items', 'labors' => function ($query) {
                 $query->whereNotNull('labor_id');
-            }])
-            ->orderBy('created_at', 'desc')
-            ->get();
-        return view('work_orders.index', compact('wos'));
+            }]);
+
+        if ($month) {
+            $query->whereMonth('work_date', (int) $month);
+        }
+        if ($year) {
+            $query->whereYear('work_date', (int) $year);
+        }
+        if ($status) {
+            $query->where('status', $status);
+        }
+
+        $wos = $query->orderBy('created_at', 'desc')->get();
+
+        $allYears = WorkOrder::selectRaw('YEAR(work_date) as year')
+            ->distinct()->orderBy('year', 'desc')->pluck('year');
+        $statuses = self::STATUSES;
+
+        return view('work_orders.index', compact('wos', 'month', 'year', 'status', 'allYears', 'statuses'));
+    }
+
+    public function exportExcel(Request $request)
+    {
+        $month  = $request->input('month');
+        $year   = $request->input('year');
+        $status = $request->input('status');
+
+        $query = WorkOrder::with(['customer'])
+            ->withCount(['items', 'labors' => function ($query) {
+                $query->whereNotNull('labor_id');
+            }]);
+
+        if ($month) {
+            $query->whereMonth('work_date', (int) $month);
+        }
+        if ($year) {
+            $query->whereYear('work_date', (int) $year);
+        }
+        if ($status) {
+            $query->where('status', $status);
+        }
+
+        $wos = $query->orderBy('work_date', 'desc')->get();
+
+        $rows = [];
+        foreach ($wos as $wo) {
+            $rows[] = [
+                $wo->wo_number,
+                $wo->customer->name ?? '-',
+                $wo->vehicle_plate ?? '-',
+                $wo->work_date->format('Y-m-d'),
+                $wo->items_count,
+                $wo->labors_count,
+                $wo->grand_total,
+                self::STATUSES[$wo->status] ?? ucwords(str_replace('_', ' ', $wo->status)),
+            ];
+        }
+
+        return ExcelExporter::download(
+            'Work Orders',
+            ['WO Number', 'Customer', 'Nomor Polisi', 'Work Date', 'Sparepart', 'Panel', 'Total (Rp)', 'Status'],
+            $rows,
+            ['A' => 18, 'B' => 30, 'C' => 14, 'D' => 12, 'E' => 8, 'F' => 8, 'G' => 16, 'H' => 22],
+            'Work-Orders-' . now()->format('Ymd') . '.xlsx'
+        );
     }
 
     public function create()
@@ -48,10 +125,10 @@ class WorkOrderController extends Controller
             ->orderBy('work_date', 'desc')
             ->get(['id', 'wo_number', 'customer_id', 'vehicle_plate', 'work_date']);
 
-        $masterPanels = Panel::where('is_active', true)->orderBy('panel_code')->get();
-        $masterLabors = Labor::where('is_active', true)->where('labor_code', 'not like', 'PNL-%')->orderBy('labor_code')->get();
+        $masterLabors = Labor::where('is_active', true)->orderBy('labor_code')->get();
+        $insurances   = Insurance::where('is_active', true)->orderBy('name')->get();
 
-        return view('work_orders.create', compact('customers', 'items', 'completedWos', 'masterPanels', 'masterLabors'));
+        return view('work_orders.create', compact('customers', 'items', 'completedWos', 'masterLabors', 'insurances'));
     }
 
     public function store(Request $request)
@@ -61,16 +138,19 @@ class WorkOrderController extends Controller
         }
 
         $validated = $request->validate([
+            'wo_number'            => 'nullable|string|max:50|unique:work_orders,wo_number',
             'customer_id'          => 'required|exists:customers,id',
             'billing_customer_id'  => 'nullable|exists:customers,id',
             'vehicle_id'           => 'nullable|exists:vehicles,id',
             'account_code'         => 'required|in:C,INT_WS,INT_W3,ASURANSI',
+            'insurance_id'         => 'required_if:account_code,ASURANSI|nullable|exists:insurances,id',
             'reference_wo_id'      => 'nullable|exists:work_orders,id',
             'work_date'            => 'required|date',
             'deadline'             => 'nullable|date',
             'vehicle_info'         => 'nullable|string|max:200',
             'vehicle_merk'         => 'nullable|string|max:100',
             'vehicle_type_year'    => 'nullable|string|max:100',
+            'vehicle_color'        => 'nullable|string|max:100',
             'vehicle_plate'        => 'nullable|string|max:100',
             'vehicle_km'           => 'nullable|integer|min:0',
             'vehicle_price_tier'   => 'nullable|in:0_300,300_500,500_800,800_2000',
@@ -79,30 +159,32 @@ class WorkOrderController extends Controller
             'notes'                => 'nullable|string',
             'sa_sales'             => 'nullable|string|max:100',
             'items'                => 'nullable|array',
-            'items.*.item_id'      => 'required|exists:items,id',
+            'items.*.item_id'      => 'nullable|exists:items,id',
             'items.*.demand_quantity' => 'required|numeric|min:0.01',
             'items.*.remark'       => 'nullable|string|max:255',
-            'panels'               => 'nullable|array',
-            'panels.*.panel_id'    => 'required|exists:panels,id',
-            'panels.*.qty'         => 'nullable|numeric|min:0.01',
-            'panels.*.remarks'     => 'nullable|string',
             'labors'               => 'nullable|array',
             'labors.*.labor_id'    => 'nullable|exists:labors,id',
             'labors.*.qty'         => 'nullable|numeric|min:0.01',
+            'labors.*.rate'        => 'nullable|numeric|min:0',
             'labors.*.remarks'     => 'nullable|string',
+            'labors.*.is_three_coat'     => 'nullable|boolean',
+            'labors.*.is_special_repair' => 'nullable|boolean',
         ]);
 
         $priceTier = $validated['vehicle_price_tier'] ?? null;
 
-        // Auto-generate WO number: YYMM/HAS/SEQ (monthly reset)
-        $yy = date('y');
-        $mm = date('m');
-        $prefix = $yy . $mm . '/HAS/';
-        $lastWO = WorkOrder::where('wo_number', 'like', $prefix . '%')
-            ->orderBy('id', 'desc')
-            ->first();
-        $nextNumber = $lastWO ? intval(substr($lastWO->wo_number, -3)) + 1 : 1;
-        $woNumber = $prefix . str_pad($nextNumber, 3, '0', STR_PAD_LEFT);
+        // Use manual WO number if provided; otherwise auto-generate: YYMM/HAS/SEQ (monthly reset)
+        $woNumber = $validated['wo_number'] ?? null;
+        if (empty($woNumber)) {
+            $yy = date('y');
+            $mm = date('m');
+            $prefix = $yy . $mm . '/HAS/';
+            $lastWO = WorkOrder::where('wo_number', 'like', $prefix . '%')
+                ->orderBy('id', 'desc')
+                ->first();
+            $nextNumber = $lastWO ? intval(substr($lastWO->wo_number, -3)) + 1 : 1;
+            $woNumber = $prefix . str_pad($nextNumber, 3, '0', STR_PAD_LEFT);
+        }
 
         // Auto-save vehicle to master data if checkbox is ticked
         $vehicleId = $validated['vehicle_id'] ?? null;
@@ -117,6 +199,7 @@ class WorkOrderController extends Controller
                     'plate_number' => $plate,
                     'brand'        => $validated['vehicle_merk'] ?? null,
                     'model'        => $validated['vehicle_type_year'] ?? null,
+                    'color'        => $validated['vehicle_color'] ?? null,
                     'chasis_no'    => $validated['chasis_no'] ?? null,
                     'is_active'    => true,
                 ]);
@@ -130,11 +213,13 @@ class WorkOrderController extends Controller
             'billing_customer_id'  => $validated['billing_customer_id'] ?? null,
             'vehicle_id'           => $vehicleId,
             'account_code'      => $validated['account_code'],
+            'insurance_id'      => $validated['insurance_id'] ?? null,
             'work_date'         => $validated['work_date'],
             'deadline'          => $validated['deadline'] ?? null,
             'vehicle_info'      => $validated['vehicle_info'] ?? null,
             'vehicle_merk'      => $validated['vehicle_merk'] ?? null,
             'vehicle_type_year' => $validated['vehicle_type_year'] ?? null,
+            'vehicle_color'     => $validated['vehicle_color'] ?? null,
             'vehicle_plate'     => $validated['vehicle_plate'] ?? null,
             'vehicle_km'          => $validated['vehicle_km'] ?? null,
             'vehicle_price_tier'  => $priceTier,
@@ -147,11 +232,14 @@ class WorkOrderController extends Controller
             'labor_total'       => 0,
             'material_total'    => 0,
             'grand_total'       => 0,
-            'created_by'        => auth()->id(),
+            'created_by'        => Auth::id(),
         ]);
 
         if (!empty($validated['items'])) {
             foreach ($validated['items'] as $itemData) {
+                if (empty($itemData['item_id'])) {
+                    continue;
+                }
                 WorkOrderItem::create([
                     'work_order_id'   => $wo->id,
                     'item_id'         => $itemData['item_id'],
@@ -163,25 +251,6 @@ class WorkOrderController extends Controller
             }
         }
 
-        if (!empty($validated['panels'])) {
-            foreach ($validated['panels'] as $panelData) {
-                $panel = Panel::findOrFail($panelData['panel_id']);
-                $qty = (float) ($panelData['qty'] ?? 1);
-                $rate = self::getPanelRateForTier($panel, $priceTier);
-                $totalPrice = $qty * $rate;
-                WorkOrderLabor::create([
-                    'work_order_id' => $wo->id,
-                    'panel_id'      => $panel->id,
-                    'description'   => $panel->description,
-                    'qty'           => $qty,
-                    'rate'          => $rate,
-                    'total_price'   => $totalPrice,
-                    'remarks'       => $panelData['remarks'] ?? null,
-                    'is_extra'      => false,
-                ]);
-            }
-        }
-
         if (!empty($validated['labors'])) {
             foreach ($validated['labors'] as $laborData) {
                 if (empty($laborData['labor_id'])) {
@@ -189,7 +258,14 @@ class WorkOrderController extends Controller
                 }
                 $labor = Labor::findOrFail($laborData['labor_id']);
                 $qty = (float) ($laborData['qty'] ?? 1);
-                $rate = self::getLaborRateForTier($labor, $priceTier);
+                $isThreeCoat = (bool) ($laborData['is_three_coat'] ?? false);
+                $isSpecialRepair = (bool) ($laborData['is_special_repair'] ?? false);
+                if (isset($laborData['rate']) && $laborData['rate'] !== '') {
+                    $rate = (float) $laborData['rate'];
+                } else {
+                    $rate = self::getLaborRateForTier($labor, $priceTier);
+                    $rate = self::applyPanelSurcharges($rate, $isThreeCoat, $isSpecialRepair);
+                }
                 $totalPrice = $qty * $rate;
                 WorkOrderLabor::create([
                     'work_order_id' => $wo->id,
@@ -200,6 +276,8 @@ class WorkOrderController extends Controller
                     'total_price'   => $totalPrice,
                     'remarks'       => $laborData['remarks'] ?? null,
                     'is_extra'      => false,
+                    'is_three_coat'     => $isThreeCoat,
+                    'is_special_repair' => $isSpecialRepair,
                 ]);
             }
         }
@@ -211,12 +289,9 @@ class WorkOrderController extends Controller
 
     public function show(WorkOrder $workOrder)
     {
-        $workOrder->load(['customer', 'billingCustomer', 'creator', 'items.item.smallestUom', 'labors.labor', 'labors.panel', 'referenceWo', 'invoice', 'invoices.creditNote', 'bonOuts', 'proformaInvoice', 'estimasis']);
+        $workOrder->load(['customer', 'billingCustomer', 'creator', 'reopener', 'items.item.smallestUom', 'items.uom', 'labors.labor', 'labors.panel', 'referenceWo', 'invoice', 'invoices.creditNote', 'bonOuts', 'proformaInvoice', 'estimasis', 'activeEstimasi']);
 
-        // Pass active general labors for the Add Labor modal
-        $masterLabors = Labor::where('is_active', true)->where('labor_code', 'not like', 'PNL-%')->orderBy('labor_code')->get();
-
-        return view('work_orders.show', compact('workOrder', 'masterLabors'));
+        return view('work_orders.show', compact('workOrder'));
     }
 
     public function edit(WorkOrder $workOrder)
@@ -226,7 +301,7 @@ class WorkOrderController extends Controller
                 ->with('error', 'Only on progress or in progress Work Orders can be edited.');
         }
 
-        $workOrder->load('items', 'labors');
+        $workOrder->load('items', 'labors.panel');
         $customers = Customer::where('is_active', true)
             ->with(['vehicles' => function ($q) {
                 $q->where('is_active', true)->orderBy('plate_number');
@@ -243,10 +318,27 @@ class WorkOrderController extends Controller
             ->orderBy('work_date', 'desc')
             ->get(['id', 'wo_number', 'customer_id', 'vehicle_plate', 'work_date']);
 
-        $masterPanels = Panel::where('is_active', true)->orderBy('panel_code')->get();
-        $masterLabors = Labor::where('is_active', true)->where('labor_code', 'not like', 'PNL-%')->orderBy('labor_code')->get();
+        $insurances   = Insurance::where('is_active', true)->orderBy('name')->get();
 
-        return view('work_orders.edit', compact('workOrder', 'customers', 'items', 'completedWos', 'masterPanels', 'masterLabors'));
+        // Base labor rows may still point to panel_id (created before Panel was
+        // merged into Labor). Resolve each row to a Labor master record via the
+        // panel code so it renders in the panel select and keeps its stored rate.
+        $baseLabors = $workOrder->labors->where('is_extra', false)->values();
+        $panelLaborMap = Labor::whereIn('labor_code', $baseLabors->whereNull('labor_id')
+            ->map(fn($wol) => $wol->panel?->panel_code)->filter())
+            ->get()->keyBy('labor_code');
+        foreach ($baseLabors as $wol) {
+            $wol->effective_labor_id = $wol->labor_id
+                ?? $panelLaborMap->get($wol->panel?->panel_code)?->id;
+        }
+
+        // Include inactive labors already referenced by this WO so existing rows still display correctly
+        $woLaborIds  = $baseLabors->pluck('effective_labor_id')->filter()->all();
+        $masterLabors = Labor::where(function ($q) use ($woLaborIds) {
+            $q->where('is_active', true)->orWhereIn('id', $woLaborIds);
+        })->orderBy('labor_code')->get();
+
+        return view('work_orders.edit', compact('workOrder', 'customers', 'items', 'completedWos', 'masterLabors', 'insurances', 'baseLabors'));
     }
 
     public function update(Request $request, WorkOrder $workOrder)
@@ -257,15 +349,18 @@ class WorkOrderController extends Controller
         }
 
         $validated = $request->validate([
+            'wo_number'            => 'required|string|max:50|unique:work_orders,wo_number,' . $workOrder->id,
             'customer_id'          => 'required|exists:customers,id',
             'billing_customer_id'  => 'nullable|exists:customers,id',
             'vehicle_id'           => 'nullable|exists:vehicles,id',
             'account_code'         => 'required|in:C,INT_WS,INT_W3,ASURANSI',
+            'insurance_id'         => 'required_if:account_code,ASURANSI|nullable|exists:insurances,id',
             'work_date'            => 'required|date',
             'deadline'             => 'nullable|date',
             'vehicle_info'         => 'nullable|string|max:200',
             'vehicle_merk'         => 'nullable|string|max:100',
             'vehicle_type_year'    => 'nullable|string|max:100',
+            'vehicle_color'        => 'nullable|string|max:100',
             'vehicle_plate'        => 'nullable|string|max:20',
             'vehicle_km'           => 'nullable|integer|min:0',
             'vehicle_price_tier'   => 'nullable|in:0_300,300_500,500_800,800_2000',
@@ -275,20 +370,21 @@ class WorkOrderController extends Controller
             'sa_sales'             => 'nullable|string|max:100',
             'reference_wo_id'      => 'nullable|exists:work_orders,id',
             'items'             => 'nullable|array',
-            'items.*.item_id'   => 'required|exists:items,id',
+            'items.*.item_id'   => 'nullable|exists:items,id',
             'items.*.demand_quantity' => 'required|numeric|min:0.01',
             'items.*.remark'    => 'nullable|string|max:255',
-            'panels'                  => 'nullable|array',
-            'panels.*.panel_id'       => 'required|exists:panels,id',
-            'panels.*.qty'            => 'nullable|numeric|min:0.01',
-            'panels.*.remarks'        => 'nullable|string',
             'labors'                  => 'nullable|array',
             'labors.*.labor_id'       => 'nullable|exists:labors,id',
             'labors.*.qty'            => 'nullable|numeric|min:0.01',
+            'labors.*.rate'           => 'nullable|numeric|min:0',
             'labors.*.remarks'        => 'nullable|string',
+            'labors.*.is_three_coat'     => 'nullable|boolean',
+            'labors.*.is_special_repair' => 'nullable|boolean',
         ]);
 
-        $priceTier = $validated['vehicle_price_tier'] ?? null;
+        // Keep the existing tier when the form submits an empty value so an
+        // edit never silently wipes it (the tier drives panel pricing).
+        $priceTier = $validated['vehicle_price_tier'] ?? $workOrder->vehicle_price_tier;
 
         // Auto-save vehicle to master data if checkbox is ticked
         $vehicleId = $validated['vehicle_id'] ?? $workOrder->vehicle_id;
@@ -303,6 +399,7 @@ class WorkOrderController extends Controller
                     'plate_number' => $plate,
                     'brand'        => $validated['vehicle_merk'] ?? null,
                     'model'        => $validated['vehicle_type_year'] ?? null,
+                    'color'        => $validated['vehicle_color'] ?? null,
                     'chasis_no'    => $validated['chasis_no'] ?? null,
                     'is_active'    => true,
                 ]);
@@ -311,15 +408,18 @@ class WorkOrderController extends Controller
         }
 
         $workOrder->update([
+            'wo_number'            => $validated['wo_number'],
             'customer_id'          => $validated['customer_id'],
             'billing_customer_id'  => $validated['billing_customer_id'] ?? null,
             'vehicle_id'           => $vehicleId,
             'account_code'      => $validated['account_code'],
+            'insurance_id'      => $validated['insurance_id'] ?? null,
             'work_date'         => $validated['work_date'],
             'deadline'          => $validated['deadline'] ?? null,
             'vehicle_info'      => $validated['vehicle_info'] ?? null,
             'vehicle_merk'      => $validated['vehicle_merk'] ?? null,
             'vehicle_type_year' => $validated['vehicle_type_year'] ?? null,
+            'vehicle_color'     => $validated['vehicle_color'] ?? null,
             'vehicle_plate'     => $validated['vehicle_plate'] ?? null,
             'vehicle_km'          => $validated['vehicle_km'] ?? null,
             'vehicle_price_tier'  => $priceTier,
@@ -333,43 +433,35 @@ class WorkOrderController extends Controller
             'grand_total'       => 0,
         ]);
 
-        // Delete old items and base labors/panels (extra labors added via addLabor are preserved)
-        $workOrder->items()->delete();
+        // Delete old items and base labors/panels (extra labors added via addLabor are preserved).
+        // Items are only synced when the form actually submits them — the sparepart
+        // section is disabled in the edit view, and rows billed via completed Bon
+        // Outs (bon_out_item_id) or referenced by bon_out_items must never be wiped.
+        if ($request->has('items')) {
+            $workOrder->items()
+                ->whereNull('bon_out_item_id')
+                ->whereNotIn('id', function ($q) {
+                    $q->select('work_order_item_id')->from('bon_out_items')->whereNotNull('work_order_item_id');
+                })
+                ->delete();
+
+            if (!empty($validated['items'])) {
+                foreach ($validated['items'] as $itemData) {
+                    if (empty($itemData['item_id'])) {
+                        continue;
+                    }
+                    WorkOrderItem::create([
+                        'work_order_id'   => $workOrder->id,
+                        'item_id'         => $itemData['item_id'],
+                        'demand_quantity' => $itemData['demand_quantity'],
+                        'remark'          => $itemData['remark'] ?? null,
+                        'unit_price'      => null,
+                        'total_price'     => null,
+                    ]);
+                }
+            }
+        }
         $workOrder->labors()->where('is_extra', false)->delete();
-
-        // Add new items
-        if (!empty($validated['items'])) {
-            foreach ($validated['items'] as $itemData) {
-                WorkOrderItem::create([
-                    'work_order_id'   => $workOrder->id,
-                    'item_id'         => $itemData['item_id'],
-                    'demand_quantity' => $itemData['demand_quantity'],
-                    'remark'          => $itemData['remark'] ?? null,
-                    'unit_price'      => null,
-                    'total_price'     => null,
-                ]);
-            }
-        }
-
-        // Add new panels
-        if (!empty($validated['panels'])) {
-            foreach ($validated['panels'] as $panelData) {
-                $panel = Panel::findOrFail($panelData['panel_id']);
-                $qty = (float) ($panelData['qty'] ?? 1);
-                $rate = self::getPanelRateForTier($panel, $priceTier);
-                $totalPrice = $qty * $rate;
-                WorkOrderLabor::create([
-                    'work_order_id' => $workOrder->id,
-                    'panel_id'      => $panel->id,
-                    'description'   => $panel->description,
-                    'qty'           => $qty,
-                    'rate'          => $rate,
-                    'total_price'   => $totalPrice,
-                    'remarks'       => $panelData['remarks'] ?? null,
-                    'is_extra'      => false,
-                ]);
-            }
-        }
 
         // Add new labors
         if (!empty($validated['labors'])) {
@@ -379,7 +471,14 @@ class WorkOrderController extends Controller
                 }
                 $labor = Labor::findOrFail($laborData['labor_id']);
                 $qty = (float) ($laborData['qty'] ?? 1);
-                $rate = self::getLaborRateForTier($labor, $priceTier);
+                $isThreeCoat = (bool) ($laborData['is_three_coat'] ?? false);
+                $isSpecialRepair = (bool) ($laborData['is_special_repair'] ?? false);
+                if (isset($laborData['rate']) && $laborData['rate'] !== '') {
+                    $rate = (float) $laborData['rate'];
+                } else {
+                    $rate = self::getLaborRateForTier($labor, $priceTier);
+                    $rate = self::applyPanelSurcharges($rate, $isThreeCoat, $isSpecialRepair);
+                }
                 $totalPrice = $qty * $rate;
                 WorkOrderLabor::create([
                     'work_order_id' => $workOrder->id,
@@ -390,6 +489,8 @@ class WorkOrderController extends Controller
                     'total_price'   => $totalPrice,
                     'remarks'       => $laborData['remarks'] ?? null,
                     'is_extra'      => false,
+                    'is_three_coat'     => $isThreeCoat,
+                    'is_special_repair' => $isSpecialRepair,
                 ]);
             }
         }
@@ -443,10 +544,10 @@ class WorkOrderController extends Controller
                 ->with('error', 'Only in-progress Work Orders can be completed.');
         }
 
-        if (!$workOrder->bonOuts()->exists()) {
-            return redirect()->route('work_orders.show', $workOrder)
-                ->with('error', 'Cannot complete Work Order: at least one Bon Out is required before completing.');
-        }
+        // if (!$workOrder->bonOuts()->exists()) {
+        //     return redirect()->route('work_orders.show', $workOrder)
+        //         ->with('error', 'Cannot complete Work Order: at least one Bon Out is required before completing.');
+        // }
 
         if ($workOrder->hasIncompleteBonOuts()) {
             return redirect()->route('work_orders.show', $workOrder)
@@ -457,6 +558,90 @@ class WorkOrderController extends Controller
 
         return redirect()->route('work_orders.show', $workOrder)
             ->with('success', 'Work Order completed successfully. Finance can now create the Invoice.');
+    }
+
+    public function cancel(Request $request, WorkOrder $workOrder)
+    {
+        if (!PermissionHelper::canUpdate('work_orders')) {
+            return PermissionHelper::denyAccess('work_orders', 'update');
+        }
+
+        if ($workOrder->status !== 'on_progress') {
+            return redirect()->route('work_orders.show', $workOrder)
+                ->with('error', 'Only pending Work Orders can request cancellation.');
+        }
+
+        $validated = $request->validate([
+            'cancellation_reason' => 'required|string|max:1000',
+        ]);
+
+        $workOrder->update([
+            'status'              => 'pending_cancellation',
+            'cancellation_reason' => $validated['cancellation_reason'],
+        ]);
+
+        return redirect()->route('work_orders.show', $workOrder)
+            ->with('success', 'Cancellation request submitted. Awaiting Sigit approval.');
+    }
+
+    /**
+     * Reopen a completed Work Order back to in_progress so a forgotten
+     * panel/item can be added and its materials issued via Bon Out.
+     * Blocked once a live Invoice exists — billed amounts are locked.
+     */
+    public function reopen(Request $request, WorkOrder $workOrder)
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+        if (!$user || !$user->hasAnyRole(['service_advisor', 'manager', 'admin', 'super_admin'])) {
+            return redirect()->route('work_orders.show', $workOrder)
+                ->with('error', 'Only Service Advisor, Manager, or Admin can reopen a Work Order.');
+        }
+
+        if ($workOrder->status !== 'completed') {
+            return redirect()->route('work_orders.show', $workOrder)
+                ->with('error', 'Only completed Work Orders can be reopened.');
+        }
+
+        if ($workOrder->invoice()->where('status', '!=', 'cancelled')->exists()) {
+            return redirect()->route('work_orders.show', $workOrder)
+                ->with('error', 'Cannot reopen this Work Order: an Invoice has already been created. Cancel the invoice first.');
+        }
+
+        $validated = $request->validate([
+            'reopen_reason' => 'required|string|max:1000',
+        ]);
+
+        $workOrder->update([
+            'status'        => 'in_progress',
+            'reopened_by'   => $user->id,
+            'reopened_at'   => now(),
+            'reopen_reason' => $validated['reopen_reason'],
+        ]);
+
+        return redirect()->route('work_orders.show', $workOrder)
+            ->with('success', 'Work Order reopened. You can now edit panels/items and create a Bon Out. Complete the Work Order again when finished.');
+    }
+
+    public function approveCancel(WorkOrder $workOrder)
+    {
+        if ($workOrder->status !== 'pending_cancellation') {
+            return redirect()->route('work_orders.show', $workOrder)
+                ->with('error', 'This Work Order is not pending cancellation.');
+        }
+
+        $user  = Auth::user();
+        $sigit = User::where('name', 'like', '%Sigit%')->first();
+
+        if (!$sigit || $user->id !== $sigit->id) {
+            return redirect()->route('work_orders.show', $workOrder)
+                ->with('error', 'Only Sigit can approve this cancellation.');
+        }
+
+        $workOrder->update(['status' => 'cancelled']);
+
+        return redirect()->route('work_orders.show', $workOrder)
+            ->with('success', 'Work Order cancellation approved.');
     }
 
     /**
@@ -486,7 +671,7 @@ class WorkOrderController extends Controller
 
         $labor = Labor::findOrFail($validated['labor_id']);
         $qty         = (float) $validated['qty'];
-        $rate        = self::getLaborRateForTier($labor, $workOrder->vehicle_price_tier);
+        $rate        = (float) $validated['rate'];
         $totalPrice  = $qty * $rate;
 
         WorkOrderLabor::create([
@@ -554,19 +739,25 @@ class WorkOrderController extends Controller
         };
     }
 
+    /** Flat surcharge added to the panel rate when "Three Coat/Candy" is ticked. */
+    public const THREE_COAT_SURCHARGE = 1250000.0;
+
+    /** Multiplier applied to the panel rate when "Special Repair" is ticked. */
+    public const SPECIAL_REPAIR_MULTIPLIER = 1.5;
+
     /**
-     * Return the correct price for a Panel based on the vehicle price tier chosen by SA.
-     * Falls back to the base price if tier columns are null.
+     * Apply the "Three Coat/Candy" (+Rp 1.250.000) and "Special Repair" (x1.5)
+     * surcharges chosen by the Service Advisor for a panel to its base rate.
      */
-    public static function getPanelRateForTier(Panel $panel, ?string $tier): float
+    public static function applyPanelSurcharges(float $rate, bool $isThreeCoat, bool $isSpecialRepair): float
     {
-        return match ($tier) {
-            '0_300'    => (float) ($panel->price_0_300    ?? $panel->price ?? 0),
-            '300_500'  => (float) ($panel->price_300_500  ?? $panel->price ?? 0),
-            '500_800'  => (float) ($panel->price_500_800  ?? $panel->price ?? 0),
-            '800_2000' => (float) ($panel->price_800_2000 ?? $panel->price ?? 0),
-            default    => (float) ($panel->price ?? 0),
-        };
+        if ($isSpecialRepair) {
+            $rate *= self::SPECIAL_REPAIR_MULTIPLIER;
+        }
+        if ($isThreeCoat) {
+            $rate += self::THREE_COAT_SURCHARGE;
+        }
+        return $rate;
     }
 
     public function destroy(WorkOrder $workOrder)

@@ -14,7 +14,68 @@
     <link rel="stylesheet" href="{{ asset('admin/plugins/select2-bootstrap4-theme/select2-bootstrap4.min.css') }}">
     <link rel="stylesheet" href="{{ asset('admin/plugins/datatables-bs4/css/dataTables.bootstrap4.min.css') }}">
     <link rel="stylesheet" href="{{ asset('admin/plugins/datatables-bs4/css/dataTables.bootstrap4.css') }}">
+    <link rel="stylesheet" href="{{ asset('admin/plugins/datatables-responsive/css/responsive.bootstrap4.min.css') }}">
     @stack('styles')
+
+    <style>
+        .card-tools {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .25rem;
+        }
+        .table .badge {
+            white-space: normal;
+        }
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            flex-wrap: wrap;
+            line-height: 1;
+            padding: .2em .4em;
+        }
+        .table td {
+            word-break: break-word;
+        }
+        @media (max-width: 767.98px) {
+            .form-inline {
+                display: block;
+            }
+            .form-inline .form-group {
+                margin-bottom: .75rem;
+            }
+            .form-inline .form-control,
+            .form-inline select,
+            .form-inline .btn {
+                width: 100%;
+            }
+            .dataTables_length,
+            .dataTables_filter,
+            .dataTables_paginate {
+                float: none !important;
+                text-align: left !important;
+            }
+            .dataTables_filter input {
+                width: 100%;
+                max-width: 100%;
+            }
+            .content-header h1 {
+                font-size: 1.4rem;
+            }
+            .card-title {
+                font-size: 1.1rem;
+            }
+            .main-header .navbar-nav.ml-auto {
+                flex-wrap: wrap;
+            }
+            .main-header .user-profile {
+                flex-wrap: wrap;
+            }
+            .main-header .nav-link {
+                padding-left: .5rem;
+                padding-right: .5rem;
+            }
+        }
+    </style>
 </head>
 
 <body class="hold-transition sidebar-mini">
@@ -120,7 +181,6 @@
                                 'packages.*',
                                 'vehicles.*',
                                 'labors.*',
-                                'panels.*',
                             ];
                             $mdOpen = request()->routeIs($mdRoutes);
                             $mdVisible =
@@ -130,8 +190,7 @@
                                 \App\Helpers\PermissionHelper::canView('suppliers') ||
                                 \App\Helpers\PermissionHelper::canView('packages') ||
                                 \App\Helpers\PermissionHelper::canView('vehicles') ||
-                                \App\Helpers\PermissionHelper::canView('labors') ||
-                                \App\Helpers\PermissionHelper::canView('panels');
+                                \App\Helpers\PermissionHelper::canView('labors');
                         @endphp
                         @if ($mdVisible)
                             <li class="nav-item has-treeview {{ $mdOpen ? 'menu-open' : '' }}">
@@ -167,7 +226,7 @@
                                             </a>
                                         </li>
                                     @endif
-                                    @if (\App\Helpers\PermissionHelper::canView('packages'))
+                                    {{-- @if (\App\Helpers\PermissionHelper::canView('packages'))
                                         <li class="nav-item">
                                             <a href="{{ route('packages.index') }}"
                                                 class="nav-link {{ request()->routeIs('packages.*') ? 'active' : '' }}">
@@ -175,7 +234,7 @@
                                                 <p>Product</p>
                                             </a>
                                         </li>
-                                    @endif
+                                    @endif --}}
                                     @if (\App\Helpers\PermissionHelper::canView('vehicles'))
                                         <li class="nav-item">
                                             <a href="{{ route('vehicles.index') }}"
@@ -185,21 +244,21 @@
                                             </a>
                                         </li>
                                     @endif
-                                    @if (\App\Helpers\PermissionHelper::canView('panels'))
-                                        <li class="nav-item">
-                                            <a href="{{ route('panels.index') }}"
-                                                class="nav-link {{ request()->routeIs('panels.*') ? 'active' : '' }}">
-                                                <i class="fas fa-brush nav-icon"></i>
-                                                <p>Panels</p>
-                                            </a>
-                                        </li>
-                                    @endif
                                     @if (\App\Helpers\PermissionHelper::canView('labors'))
                                         <li class="nav-item">
                                             <a href="{{ route('labors.index') }}"
                                                 class="nav-link {{ request()->routeIs('labors.*') ? 'active' : '' }}">
                                                 <i class="fas fa-wrench nav-icon"></i>
-                                                <p>Labor</p>
+                                                <p>Panel</p>
+                                            </a>
+                                        </li>
+                                    @endif
+                                    @if (\App\Helpers\PermissionHelper::canView('insurances'))
+                                        <li class="nav-item">
+                                            <a href="{{ route('insurances.index') }}"
+                                                class="nav-link {{ request()->routeIs('insurances.*') ? 'active' : '' }}">
+                                                <i class="fas fa-shield-alt nav-icon"></i>
+                                                <p>Insurances</p>
                                             </a>
                                         </li>
                                     @endif
@@ -365,7 +424,7 @@
                                             </a>
                                         </li>
                                     @endif
-                                    @if (\App\Helpers\PermissionHelper::canView('proforma_invoices'))
+                                    {{-- @if (\App\Helpers\PermissionHelper::canView('proforma_invoices'))
                                         <li class="nav-item">
                                             <a href="{{ route('proforma_invoices.index') }}"
                                                 class="nav-link {{ request()->routeIs('proforma_invoices.*') ? 'active' : '' }}">
@@ -373,7 +432,7 @@
                                                 <p>Proforma Invoice</p>
                                             </a>
                                         </li>
-                                    @endif
+                                    @endif --}}
                                     @if (\App\Helpers\PermissionHelper::canView('estimasis'))
                                         <li class="nav-item">
                                             <a href="{{ route('estimasis.index') }}"
@@ -451,6 +510,34 @@
                                             class="nav-link {{ request()->routeIs('reports.sparepart*') ? 'active' : '' }}">
                                             <i class="fas fa-boxes nav-icon"></i>
                                             <p>Sparepart Usage</p>
+                                        </a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a href="{{ route('reports.ws_omzet') }}"
+                                            class="nav-link {{ request()->routeIs('reports.ws_omzet*') ? 'active' : '' }}">
+                                            <i class="fas fa-desktop nav-icon"></i>
+                                            <p>Laporan Omzet WS</p>
+                                        </a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a href="{{ route('reports.bon_in') }}"
+                                            class="nav-link {{ request()->routeIs('reports.bon_in*') ? 'active' : '' }}">
+                                            <i class="fas fa-truck-loading nav-icon"></i>
+                                            <p>Bon In Listing</p>
+                                        </a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a href="{{ route('reports.invoiced_workshop') }}"
+                                            class="nav-link {{ request()->routeIs('reports.invoiced_workshop*') ? 'active' : '' }}">
+                                            <i class="fas fa-file-invoice-dollar nav-icon"></i>
+                                            <p>Invoiced Workshop Detail</p>
+                                        </a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a href="{{ route('reports.stock_month_end') }}"
+                                            class="nav-link {{ request()->routeIs('reports.stock_month_end*') ? 'active' : '' }}">
+                                            <i class="fas fa-calendar-check nav-icon"></i>
+                                            <p>Month-End Stock Cost</p>
                                         </a>
                                     </li>
                                 </ul>
@@ -532,7 +619,15 @@
     <script src="{{ asset('admin/plugins/select2/js/select2.full.min.js') }}"></script>
     <script src="{{ asset('admin/plugins/datatables/jquery.dataTables.min.js') }}"></script>
     <script src="{{ asset('admin/plugins/datatables-bs4/js/dataTables.bootstrap4.min.js') }}"></script>
+    <script src="{{ asset('admin/plugins/datatables-responsive/js/dataTables.responsive.min.js') }}"></script>
+    <script src="{{ asset('admin/plugins/datatables-responsive/js/responsive.bootstrap4.min.js') }}"></script>
     <script src="{{ asset('admin/dist/js/adminlte.min.js') }}"></script>
+
+    <script>
+        $.extend(true, $.fn.dataTable.defaults, {
+            responsive: true
+        });
+    </script>
 
     <script>
         $(document).ready(function() {
@@ -633,6 +728,18 @@
                 setInterval(doPoll, POLL_EVERY);
             }, POLL_EVERY);
         })();
+    </script>
+
+    <script>
+        $(document).ready(function () {
+            $('table.table:not([id])').each(function () {
+                var $table = $(this);
+                if ($table.closest('.table-responsive').length) {
+                    return;
+                }
+                $table.wrap('<div class="table-responsive"></div>');
+            });
+        });
     </script>
 
     @stack('scripts')

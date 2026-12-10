@@ -35,6 +35,10 @@
                                             Equipment</option>
                                         <option value="SP" {{ old('item_type') == 'SP' ? 'selected' : '' }}>SP -
                                             Sparepart</option>
+                                        <option value="P" {{ old('item_type') == 'P' ? 'selected' : '' }}>P -
+                                            Cat</option>
+                                        <option value="D" {{ old('item_type') == 'D' ? 'selected' : '' }}>D -
+                                            Body</option>
                                     </select>
                                     <small class="form-text text-muted">Code will be auto-generated (e.g., C-0001)</small>
                                     @error('item_type')

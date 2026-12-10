@@ -44,33 +44,36 @@
                             </select>
                         </div>
                         <div class="form-group mr-2 mb-2">
-                            <label class="mr-1 font-weight-bold">Category</label>
-                            <select name="category" class="form-control form-control-sm">
-                                <option value="">All Categories</option>
-                                @foreach ($categories as $cat)
-                                    <option value="{{ $cat }}" {{ $category === $cat ? 'selected' : '' }}>
-                                        {{ $cat }}
+                            <label class="mr-1 font-weight-bold">Status</label>
+                            <select name="status" class="form-control form-control-sm">
+                                <option value="">All Statuses</option>
+                                @foreach ($statuses as $value => $label)
+                                    <option value="{{ $value }}" {{ $status === $value ? 'selected' : '' }}>
+                                        {{ $label }}
                                     </option>
                                 @endforeach
                             </select>
                         </div>
                         <div class="mb-2">
-                            <button type="submit" class="btn btn-info btn-sm mr-1">
+                            <button type="submit" class="btn btn-info btn-sm mr-1 d-inline-flex align-items-center">
                                 <i class="fas fa-filter mr-1"></i>Filter
                             </button>
-                            @if ($month || $year || $category)
-                                <a href="{{ route('bon_outs.index') }}" class="btn btn-secondary btn-sm mr-2">
+                            @if ($month || $year || $status)
+                                <a href="{{ route('bon_outs.index') }}" class="btn btn-secondary btn-sm mr-2 d-inline-flex align-items-center">
                                     <i class="fas fa-times mr-1"></i>Clear
                                 </a>
-                                <span class="text-muted small">{{ $bonOuts->total() }} result(s)</span>
+                                <span class="text-muted small">{{ $bonOuts->count() }} result(s)</span>
                             @endif
+                            <a href="{{ route('bon_outs.export_excel', request()->query()) }}" class="btn btn-success btn-sm d-inline-flex align-items-center">
+                                <i class="fas fa-file-excel mr-1"></i>Export Excel
+                            </a>
                         </div>
                     </form>
                 </div>
 
                 <div class="card-body">
 
-                    <table class="table table-bordered table-striped">
+                    <table id="bon-outs-table" class="table table-bordered table-striped">
                         <thead>
                             <tr>
                                 <th>Bon Out #</th>
@@ -133,11 +136,18 @@
                         </tbody>
                     </table>
                 </div>
-
-                <div class="card-footer clearfix">
-                    {{ $bonOuts->links('pagination::bootstrap-4') }}
-                </div>
             </div>
         </div>
     </div>
 @endsection
+
+@push('scripts')
+    <script>
+        $(document).ready(function() {
+            $('#bon-outs-table').DataTable({
+                pageLength: 25,
+                order: [[0, 'desc']]
+            });
+        });
+    </script>
+@endpush

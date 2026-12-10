@@ -289,7 +289,7 @@
 
     {{-- ===== INFO SECTION ===== --}}
     @php
-        $accountLabels = ['C' => 'CASH', 'INT_WS' => 'INTERNAL WS', 'INT_W3' => 'INTERNAL W3'];
+        $accountLabels = ['C' => 'CASH', 'INT_WS' => 'INTERNAL WS', 'INT_W3' => 'INTERNAL W3', 'ASURANSI' => 'ASURANSI'];
         $accountDisplay = $accountLabels[$workOrder->account_code ?? 'C'] ?? $workOrder->account_code;
 
         $monthsId = [
@@ -356,6 +356,13 @@
                         <td>:</td>
                         <td class="val">{{ $accountDisplay }}</td>
                     </tr>
+                    @if ($workOrder->account_code === 'ASURANSI')
+                        <tr>
+                            <td>Insurance Name</td>
+                            <td>:</td>
+                            <td class="val">{{ $workOrder->insurance?->name ?? '-' }}</td>
+                        </tr>
+                    @endif
                     <tr>
                         <td>Customer Name</td>
                         <td>:</td>
@@ -403,7 +410,7 @@
                 </table>
             </td>
             <td class="info-divider"></td>
-            <td class="car-size-cell">
+            {{-- <td class="car-size-cell">
                 @php
                     $tierLabels = [
                         '0_300'   => '0–300jt',
@@ -415,7 +422,7 @@
                 @endphp
                 <div class="car-size-box" style="font-size:11px;line-height:normal;padding:8px;">{{ $tierDisplay }}</div>
                 <div class="car-size-label">Kisaran Harga</div>
-            </td>
+            </td> --}}
         </tr>
     </table>
 
@@ -425,7 +432,7 @@
         $baseLabors  = $workOrder->generalLabors->where('is_extra', false);
         $extraLabors = $workOrder->generalLabors->where('is_extra', true);
     @endphp
-    <table class="section-table">
+    {{-- <table class="section-table">
         <thead>
             <tr>
                 <td style="width:15%">Panel Code</td>
@@ -451,15 +458,15 @@
                 <tr class="empty-row"><td colspan="5">&nbsp;</td></tr>
             @endfor
         </tbody>
-    </table>
+    </table> --}}
 
-    {{-- ===== LABOR TABLE ===== --}}
+    {{-- ===== PANEL TABLE ===== --}}
     @if ($baseLabors->isNotEmpty())
     <table class="section-table">
         <thead>
             <tr>
-                <td style="width:15%">Labor Code</td>
-                <td style="width:45%">Labor</td>
+                <td style="width:15%">Panel Code</td>
+                <td style="width:45%">Panel</td>
                 <td style="width:10%;text-align:center;">Qty</td>
                 <td style="width:15%;text-align:right;">Rate</td>
                 <td style="width:15%;text-align:right;">Total</td>
@@ -479,13 +486,13 @@
     </table>
     @endif
 
-    {{-- ===== EXTRA LABOR TABLE (only if any) ===== --}}
+    {{-- ===== EXTRA PANEL TABLE (only if any) ===== --}}
     @if ($extraLabors->isNotEmpty())
     <table class="section-table">
         <thead>
             <tr>
-                <td style="width:15%">Labor Code</td>
-                <td style="width:45%">Extra Labor</td>
+                <td style="width:15%">Panel Code</td>
+                <td style="width:45%">Extra Panel</td>
                 <td style="width:10%;text-align:center;">Qty</td>
                 <td style="width:15%;text-align:right;">Rate</td>
                 <td style="width:15%;text-align:right;">Total</td>
@@ -504,6 +511,100 @@
         </tbody>
     </table>
     @endif
+
+    {{-- ===== SPAREPART / MATERIALS TABLE ===== --}}
+    @if ($workOrder->items->isNotEmpty())
+    <table class="section-table">
+        <thead>
+            <tr>
+                <td style="width:15%">Item Code</td>
+                <td style="width:45%">Sparepart / Material</td>
+                <td style="width:10%;text-align:center;">Qty</td>
+                <td style="width:15%;text-align:center;">UOM</td>
+                <td style="width:15%;text-align:right;">Unit Price</td>
+                <td style="width:15%;text-align:right;">Total</td>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach ($workOrder->items as $woItem)
+                <tr>
+                    <td>{{ $woItem->item?->code ?? '-' }}</td>
+                    <td>{{ $woItem->item?->name ?? '-' }}</td>
+                    <td style="text-align:center;">{{ number_format($woItem->actual_quantity ?? $woItem->demand_quantity, 2) }}</td>
+                    <td style="text-align:center;">{{ optional($woItem->item?->smallestUom)->code ?? '-' }}</td>
+                    <td style="text-align:right;">{{ $woItem->unit_price ? number_format($woItem->unit_price, 0, ',', '.') : '-' }}</td>
+                    <td style="text-align:right;">{{ $woItem->total_price ? number_format($woItem->total_price, 0, ',', '.') : '-' }}</td>
+                </tr>
+            @endforeach
+        </tbody>
+    </table>
+    @endif
+
+    {{-- ===== TOTALS ===== --}}
+    @php $hasEstimasiDiscount = $workOrder->usesEstimasiDiscount() && $workOrder->estimasiDiscountAmount() > 0; @endphp
+    <table style="width:100%;border-collapse:collapse;margin-bottom:8px;">
+        <tr>
+            <td style="width:58%;"></td>
+            <td style="width:42%;vertical-align:top;">
+                <table style="width:100%;border-collapse:collapse;font-size:11px;">
+                    @if ($workOrder->labor_total > 0)
+                        <tr>
+                            <td style="padding:2px 4px;"><strong>Total Jasa</strong></td>
+                            <td style="padding:2px 4px;text-align:right;">Rp {{ number_format($workOrder->labor_total, 0, ',', '.') }}</td>
+                        </tr>
+                    @endif
+                    @if ($workOrder->material_total > 0)
+                        <tr>
+                            <td style="padding:2px 4px;"><strong>Sparepart</strong></td>
+                            <td style="padding:2px 4px;text-align:right;">Rp {{ number_format($workOrder->material_total, 0, ',', '.') }}</td>
+                        </tr>
+                    @endif
+                    @if ($hasEstimasiDiscount)
+                        <tr>
+                            <td style="padding:2px 4px;"><strong>Grand Total</strong></td>
+                            <td style="padding:2px 4px;text-align:right;">Rp {{ number_format($workOrder->grand_total, 0, ',', '.') }}</td>
+                        </tr>
+                        @if ($workOrder->panelDiscountAmount() > 0)
+                            <tr>
+                                <td style="padding:2px 4px;">
+                                    <strong>Discount Panel</strong>
+                                    <small style="color:#666;">({{ number_format($workOrder->estimasi_discount_percentage_panel, 2) }}%)</small>
+                                </td>
+                                <td style="padding:2px 4px;text-align:right;color:#c00;">— Rp {{ number_format($workOrder->panelDiscountAmount(), 0, ',', '.') }}</td>
+                            </tr>
+                        @endif
+                        @if ($workOrder->sparepartDiscountAmount() > 0)
+                            <tr>
+                                <td style="padding:2px 4px;">
+                                    <strong>Discount Sparepart</strong>
+                                    <small style="color:#666;">({{ number_format($workOrder->estimasi_discount_percentage_sparepart, 2) }}%)</small>
+                                </td>
+                                <td style="padding:2px 4px;text-align:right;color:#c00;">— Rp {{ number_format($workOrder->sparepartDiscountAmount(), 0, ',', '.') }}</td>
+                            </tr>
+                        @endif
+                        <tr>
+                            <td style="padding:2px 4px;border-top:1.5px solid #000;">
+                                <strong>Discounted Total</strong>
+                                @if ($workOrder->activeEstimasi)
+                                    <br><small style="color:#666;">{{ $workOrder->activeEstimasi->estimasi_number }}</small>
+                                @endif
+                            </td>
+                            <td style="padding:2px 4px;text-align:right;border-top:1.5px solid #000;">
+                                <strong>Rp {{ number_format($workOrder->discountedGrandTotal(), 0, ',', '.') }}</strong>
+                            </td>
+                        </tr>
+                    @else
+                        <tr>
+                            <td style="padding:2px 4px;border-top:1.5px solid #000;"><strong>Grand Total</strong></td>
+                            <td style="padding:2px 4px;text-align:right;border-top:1.5px solid #000;">
+                                <strong>Rp {{ number_format($workOrder->grand_total, 0, ',', '.') }}</strong>
+                            </td>
+                        </tr>
+                    @endif
+                </table>
+            </td>
+        </tr>
+    </table>
 
     {{-- ===== RECEIVED BY / SA ROW ===== --}}
     <table style="width:100%;margin:6px 0;">
@@ -553,7 +654,7 @@
     {{-- ===== COMPANY FOOTER ===== --}}
     <div class="company-footer">
         <strong>PT Hartono Auto Studio</strong><br>
-        Jl. Demak No. 166 - 168, Gundih, Kec. Bubutan, Surabaya, Jawa Timur, 60172<br>
+        Jl. Daan Mogot Km. 1 No. 99, RT.6/RW.5, Duri Kepa, Kecamatan Kebon Jeruk, Kota Jakarta Barat, DKI Jakarta 11510<br>
         <a href="mailto:hrautostudio@hartonomotor.com">hrautostudio@hartonomotor.com</a><br>
         +62 877 2095 5959
     </div>

@@ -48,26 +48,41 @@
                                 @endforeach
                             </select>
                         </div>
-                        <button type="submit" class="btn btn-info btn-sm mr-1">
+                        <div class="form-group mr-2">
+                            <label for="status" class="mr-1 font-weight-bold">Status</label>
+                            <select name="status" id="status" class="form-control form-control-sm">
+                                <option value="">-- All Statuses --</option>
+                                @foreach ($statuses as $value => $label)
+                                    <option value="{{ $value }}" {{ $status === $value ? 'selected' : '' }}>
+                                        {{ $label }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-info btn-sm mr-1 d-inline-flex align-items-center">
                             <i class="fas fa-filter mr-1"></i>Filter
                         </button>
-                        @if (request('month') || request('year'))
-                            <a href="{{ route('invoices.index') }}" class="btn btn-secondary btn-sm">
+                        @if (request('month') || request('year') || request('status'))
+                            <a href="{{ route('invoices.index') }}" class="btn btn-secondary btn-sm d-inline-flex align-items-center">
                                 <i class="fas fa-times mr-1"></i>Clear
                             </a>
                         @endif
-                        @if (request('month') || request('year'))
+                        <a href="{{ route('invoices.export_excel', request()->query()) }}" class="btn btn-success btn-sm d-inline-flex align-items-center">
+                            <i class="fas fa-file-excel mr-1"></i>Export Excel
+                        </a>
+                        @if (request('month') || request('year') || request('status'))
                             <span class="ml-3 text-muted small">
                                 Showing {{ $invoices->count() }} invoice(s)
                             </span>
                         @endif
                     </form>
 
-                    <table class="table table-bordered table-striped">
+                    <table id="invoices-table" class="table table-bordered table-striped">
                         <thead>
                             <tr>
                                 <th>Invoice #</th>
                                 <th>Customer</th>
+                                <th>Nomor Polisi</th>
                                 <th>Invoice Date</th>
                                 <th>Due Date</th>
                                 <th>Amount</th>
@@ -79,7 +94,14 @@
                             @foreach ($invoices as $invoice)
                                 <tr>
                                     <td><strong>{{ $invoice->invoice_number }}</strong></td>
-                                    <td>{{ $invoice->customer->name }}</td>
+                                    <td>
+                                        @if ($invoice->workOrder?->account_code === 'ASURANSI' && $invoice->workOrder?->insurance)
+                                            {{ $invoice->workOrder->insurance->name }} - {{ $invoice->customer->name ?? '-' }}
+                                        @else
+                                            {{ $invoice->customer->name ?? '-' }}
+                                        @endif
+                                    </td>
+                                    <td>{{ $invoice->workOrder->vehicle_plate ?? '-' }}</td>
                                     <td>{{ $invoice->invoice_date->format('M d, Y') }}</td>
                                     <td>{{ $invoice->due_date?->format('M d, Y') ?? '-' }}</td>
                                     <td><strong>Rp {{ number_format($invoice->grand_total, 0, ',', '.') }}</strong></td>
@@ -163,6 +185,13 @@
 
     @push('scripts')
         <script>
+            $(function() {
+                $('#invoices-table').DataTable({
+                    order: [[3, 'desc']],
+                    pageLength: 25,
+                });
+            });
+
             $('#cancelModal').on('show.bs.modal', function(e) {
                 var btn = $(e.relatedTarget);
                 var url = btn.data('cancel-url');

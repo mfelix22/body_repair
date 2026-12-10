@@ -61,6 +61,25 @@
                                     </select>
                                 </div>
 
+                                <div class="form-group" id="insurance_group" style="display:none;">
+                                    <label for="insurance_id">Nama Asuransi <span class="text-danger">*</span></label>
+                                    <select name="insurance_id" id="insurance_id"
+                                        class="form-control select2 @error('insurance_id') is-invalid @enderror">
+                                        <option value="">-- Pilih Asuransi --</option>
+                                        @foreach ($insurances as $insurance)
+                                            <option value="{{ $insurance->id }}"
+                                                {{ old('insurance_id', $workOrder->insurance_id) == $insurance->id ? 'selected' : '' }}>
+                                                {{ $insurance->name }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    <span class="invalid-feedback" id="insurance_id_error" style="display:none;">Nama
+                                        asuransi wajib dipilih.</span>
+                                    @error('insurance_id')
+                                        <span class="invalid-feedback">{{ $message }}</span>
+                                    @enderror
+                                </div>
+
                                 {{-- Reference WO (visible only when INT_W3) --}}
                                 <div class="form-group" id="reference_wo_group" style="display:none;">
                                     <label for="reference_wo_id">Reference Work Order <span
@@ -156,6 +175,12 @@
                                         value="{{ old('vehicle_type_year', $workOrder->vehicle_type_year) }}">
                                 </div>
                                 <div class="form-group">
+                                    <label for="vehicle_color">Color</label>
+                                    <input type="text" name="vehicle_color" id="vehicle_color"
+                                        class="form-control" placeholder="e.g., Pearl White"
+                                        value="{{ old('vehicle_color', $workOrder->vehicle_color) }}">
+                                </div>
+                                <div class="form-group">
                                     <label for="vehicle_km">Mileage KM</label>
                                     <div class="input-group">
                                         <input type="number" name="vehicle_km" id="vehicle_km" class="form-control"
@@ -193,68 +218,19 @@
                                 </div>
                             </div>
 
-                            {{-- Col 3: Panel list + Labor + Tier + Price Summary --}}
+                            {{-- Col 3: Panel + Tier + Price Summary --}}
                             <div class="col-md-4">
-                                <h6><i class="fas fa-tools"></i> Panel yang Dikerjakan</h6>
-                                <p class="text-muted small mb-2">Pilih panel, lalu tentukan kisaran harga kendaraan di bawah.</p>
-
-                                <div id="panels-container">
-                                    @foreach ($workOrder->panelLabors->where('is_extra', false) as $index => $panel)
-                                        <div class="panel-row card mb-2 border-left-success">
-                                            <div class="card-body py-2">
-                                                <div class="form-group mb-1">
-                                                    <label class="mb-1"><strong>Panel</strong></label>
-                                                    <select name="panels[{{ $index }}][panel_id]" class="form-control form-control-sm panel-select">
-                                                        <option value="">-- Pilih Panel --</option>
-                                                        @foreach ($masterPanels as $mp)
-                                                            <option value="{{ $mp->id }}"
-                                                                data-price="{{ $mp->price }}"
-                                                                data-p0300="{{ $mp->price_0_300 }}"
-                                                                data-p300500="{{ $mp->price_300_500 }}"
-                                                                data-p500800="{{ $mp->price_500_800 }}"
-                                                                data-p8002000="{{ $mp->price_800_2000 }}"
-                                                                {{ $panel->panel_id == $mp->id ? 'selected' : '' }}>
-                                                                {{ $mp->panel_code }} — {{ $mp->description }}
-                                                            </option>
-                                                        @endforeach
-                                                    </select>
-                                                </div>
-                                                <div class="row">
-                                                    <div class="col-4">
-                                                        <label class="mb-1 small"><strong>Qty</strong></label>
-                                                        <input type="number" name="panels[{{ $index }}][qty]" class="form-control form-control-sm panel-qty" step="1" min="1" value="{{ $panel->qty ?? 1 }}">
-                                                    </div>
-                                                    <div class="col-4">
-                                                        <label class="mb-1 small"><strong>Rate</strong></label>
-                                                        <input type="number" class="form-control form-control-sm panel-rate" readonly value="{{ $panel->rate ? number_format($panel->rate, 0, '', '') : '' }}">
-                                                    </div>
-                                                    <div class="col-4">
-                                                        <label class="mb-1 small"><strong>Total</strong></label>
-                                                        <input type="text" class="form-control form-control-sm panel-total-display" readonly value="{{ $panel->total_price ? number_format($panel->total_price, 0, ',', '.') : '' }}">
-                                                    </div>
-                                                </div>
-                                                <div class="text-right mt-1">
-                                                    <button type="button" class="btn btn-danger btn-xs remove-panel"><i class="fas fa-trash"></i></button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    @endforeach
-                                </div>
-                                <button type="button" class="btn btn-success btn-sm mb-3" id="add-panel">
-                                    <i class="fas fa-plus"></i> Tambah Panel
-                                </button>
-
-                                <h6><i class="fas fa-wrench"></i> Labor</h6>
-                                <p class="text-muted small mb-2">Pilih pekerjaan umum yang dikerjakan.</p>
+                                <h6><i class="fas fa-wrench"></i> Panel</h6>
+                                <p class="text-muted small mb-2">Pilih panel yang dikerjakan.</p>
 
                                 <div id="labors-container">
-                                    @foreach ($workOrder->generalLabors->where('is_extra', false) as $index => $labor)
+                                    @foreach ($baseLabors as $index => $labor)
                                         <div class="labor-row card mb-2 border-left-info">
                                             <div class="card-body py-2">
                                                 <div class="form-group mb-1">
-                                                    <label class="mb-1"><strong>Labor</strong></label>
+                                                    <label class="mb-1"><strong>Panel</strong></label>
                                                     <select name="labors[{{ $index }}][labor_id]" class="form-control form-control-sm labor-select">
-                                                        <option value="">-- Pilih Labor --</option>
+                                                        <option value="">-- Pilih Panel --</option>
                                                         @foreach ($masterLabors as $ml)
                                                             <option value="{{ $ml->id }}"
                                                                 data-price="{{ $ml->price }}"
@@ -262,7 +238,7 @@
                                                                 data-p300500="{{ $ml->price_300_500 }}"
                                                                 data-p500800="{{ $ml->price_500_800 }}"
                                                                 data-p8002000="{{ $ml->price_800_2000 }}"
-                                                                {{ $labor->labor_id == $ml->id ? 'selected' : '' }}>
+                                                                {{ $labor->effective_labor_id == $ml->id ? 'selected' : '' }}>
                                                                 {{ $ml->labor_code }} — {{ $ml->description }}
                                                             </option>
                                                         @endforeach
@@ -275,11 +251,25 @@
                                                     </div>
                                                     <div class="col-4">
                                                         <label class="mb-1 small"><strong>Rate</strong></label>
-                                                        <input type="number" class="form-control form-control-sm labor-rate" readonly value="{{ $labor->rate ? number_format($labor->rate, 0, '', '') : '' }}">
+                                                        <input type="number" name="labors[{{ $index }}][rate]" class="form-control form-control-sm labor-rate" step="0.01" min="0" value="{{ $labor->rate !== null ? number_format((float) $labor->rate, 2, '.', '') : '' }}" data-manual="1">
                                                     </div>
                                                     <div class="col-4">
                                                         <label class="mb-1 small"><strong>Total</strong></label>
                                                         <input type="text" class="form-control form-control-sm labor-total-display" readonly value="{{ $labor->total_price ? number_format($labor->total_price, 0, ',', '.') : '' }}">
+                                                    </div>
+                                                </div>
+                                                <div class="row mt-1">
+                                                    <div class="col-6">
+                                                        <div class="custom-control custom-checkbox">
+                                                            <input type="checkbox" class="custom-control-input labor-three-coat" id="three_coat_{{ $index }}" name="labors[{{ $index }}][is_three_coat]" value="1" {{ $labor->is_three_coat ? 'checked' : '' }}>
+                                                            <label class="custom-control-label small" for="three_coat_{{ $index }}">Three Coat/Candy (+Rp 1.250.000)</label>
+                                                        </div>
+                                                    </div>
+                                                    <div class="col-6">
+                                                        <div class="custom-control custom-checkbox">
+                                                            <input type="checkbox" class="custom-control-input labor-special-repair" id="special_repair_{{ $index }}" name="labors[{{ $index }}][is_special_repair]" value="1" {{ $labor->is_special_repair ? 'checked' : '' }}>
+                                                            <label class="custom-control-label small" for="special_repair_{{ $index }}">Special Repair (x1.5)</label>
+                                                        </div>
                                                     </div>
                                                 </div>
                                                 <div class="text-right mt-1">
@@ -290,10 +280,10 @@
                                     @endforeach
                                 </div>
                                 <button type="button" class="btn btn-info btn-sm mb-3" id="add-labor">
-                                    <i class="fas fa-plus"></i> Tambah Labor
+                                    <i class="fas fa-plus"></i> Tambah Panel
                                 </button>
 
-                                <div class="form-group">
+                                <div class="form-group" style="display: none;">
                                     <label for="vehicle_price_tier"><i class="fas fa-car-crash mr-1"></i> Kisaran Harga Kendaraan <span class="text-danger">*</span></label>
                                     <select name="vehicle_price_tier" id="vehicle_price_tier"
                                         class="form-control @error('vehicle_price_tier') is-invalid @enderror">
@@ -301,7 +291,7 @@
                                         <option value="0_300"   {{ old('vehicle_price_tier', $workOrder->vehicle_price_tier) === '0_300'   ? 'selected' : '' }}>0 – 300 juta</option>
                                         <option value="300_500" {{ old('vehicle_price_tier', $workOrder->vehicle_price_tier) === '300_500' ? 'selected' : '' }}>300 – 500 juta</option>
                                         <option value="500_800" {{ old('vehicle_price_tier', $workOrder->vehicle_price_tier) === '500_800' ? 'selected' : '' }}>500 – 800 juta</option>
-                                        <option value="800_2000" {{ old('vehicle_price_tier', $workOrder->vehicle_price_tier) === '800_2000' ? 'selected' : '' }}>800 juta – 2 miliar</option>
+                                        <option value="800_2000"{{ old('vehicle_price_tier', $workOrder->vehicle_price_tier) === '800_2000'? 'selected' : '' }}>800 juta – 2 miliar</option>
                                     </select>
                                     @error('vehicle_price_tier')
                                         <span class="invalid-feedback">{{ $message }}</span>
@@ -310,17 +300,12 @@
                                 </div>
 
                                 @php
-                                    $panelTotal = $workOrder->panelLabors->where('is_extra', false)->sum('total_price');
-                                    $baseLaborTotal = $workOrder->generalLabors->where('is_extra', false)->sum('total_price');
+                                    $baseLaborTotal = $baseLabors->sum('total_price');
                                 @endphp
-                                <div id="panel_price_summary" style="{{ ($panelTotal + $baseLaborTotal) > 0 ? '' : 'display:none;' }}">
+                                <div id="labor_price_summary" style="{{ $baseLaborTotal > 0 ? '' : 'display:none;' }}">
                                     <table class="table table-sm table-bordered mb-0">
                                         <tr>
                                             <td>Total Panel</td>
-                                            <td class="text-right"><strong id="display_panel_total">Rp {{ number_format($panelTotal, 0, ',', '.') }}</strong></td>
-                                        </tr>
-                                        <tr>
-                                            <td>Total Labor</td>
                                             <td class="text-right"><strong id="display_labor_total">Rp {{ number_format($baseLaborTotal, 0, ',', '.') }}</strong></td>
                                         </tr>
                                         <tr class="table-success">
@@ -332,6 +317,63 @@
 
                             </div>
                         </div>
+
+                            {{-- Sparepart selection at WO stage has been hidden. Sparepart needed for
+                                 an Estimasi (to be supplied by Insurance) is now entered manually
+                                 by the Service Advisor when creating the Estimasi. --}}
+                            @if (false)
+                            <div class="row mt-3">
+                                <div class="col-12">
+                                    <h6><i class="fas fa-cogs"></i> Pergantian Sparepart</h6>
+                                    <p class="text-muted small mb-2">Pilih sparepart yang akan diganti.</p>
+                                    <table class="table table-sm table-bordered">
+                                        <thead class="bg-light">
+                                            <tr>
+                                                <th>Pergantian Sparepart</th>
+                                                <th style="width: 130px;">Harga Satuan</th>
+                                                <th style="width: 80px;">Qty</th>
+                                                <th style="width: 130px;">Jumlah</th>
+                                                <th style="width: 50px;"></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="items-container">
+                                            @foreach ($workOrder->items as $index => $woItem)
+                                                @php
+                                                    $item = $items->firstWhere('id', $woItem->item_id);
+                                                    $price = optional($item?->stocks->where('location', 'default')->first())->avg_cost ?? 0;
+                                                    $lineTotal = $price * $woItem->demand_quantity;
+                                                @endphp
+                                                <tr class="item-row">
+                                                    <td>
+                                                        <select name="items[{{ $index }}][item_id]" class="form-control form-control-sm item-select">
+                                                            <option value=""></option>
+                                                            @foreach ($items->where('item_type', 'SP') as $item)
+                                                                <option value="{{ $item->id }}"
+                                                                    data-uom="{{ optional($item->smallestUom)->name ?? '-' }}"
+                                                                    data-stock="{{ optional($item->stocks->where('location', 'default')->first())->quantity ?? 0 }}"
+                                                                    data-price="{{ optional($item->stocks->where('location', 'default')->first())->avg_cost ?? 0 }}"
+                                                                    {{ $woItem->item_id == $item->id ? 'selected' : '' }}>
+                                                                    {{ $item->code }} — {{ $item->name }}
+                                                                </option>
+                                                            @endforeach
+                                                        </select>
+                                                    </td>
+                                                    <td><input type="text" class="form-control form-control-sm item-price text-right" readonly value="{{ $price ? number_format($price, 0, ',', '.') : '0' }}"></td>
+                                                    <td><input type="number" name="items[{{ $index }}][demand_quantity]" class="form-control form-control-sm item-qty text-right" step="0.01" min="0.01" value="{{ $woItem->demand_quantity }}"></td>
+                                                    <td><input type="text" class="form-control form-control-sm item-total text-right" readonly value="{{ $lineTotal ? number_format($lineTotal, 0, ',', '.') : '0' }}"></td>
+                                                    <td class="text-center">
+                                                        <button type="button" class="btn btn-danger btn-xs remove-item"><i class="fas fa-trash"></i></button>
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                    <button type="button" class="btn btn-warning btn-sm mb-3" id="add-sparepart">
+                                        <i class="fas fa-plus"></i> Tambah Sparepart
+                                    </button>
+                                </div>
+                            </div>
+                            @endif
 
                     </div>
 
@@ -346,10 +388,9 @@
 
     <script>
         let itemIndex = {{ $workOrder->items->count() }};
-        let panelIndex = {{ $workOrder->panelLabors->where('is_extra', false)->count() }};
-        let laborIndex = {{ $workOrder->generalLabors->where('is_extra', false)->count() }};
+        let laborIndex = {{ $baseLabors->count() }};
 
-        // ===== PANEL + LABOR PRICE SUMMARY =====
+        // ===== LABOR PRICE SUMMARY =====
         function getPriceTierKey() {
             const el = document.getElementById('vehicle_price_tier');
             const tier = el ? el.value : '';
@@ -369,12 +410,16 @@
             return parseFloat(opt.dataset.price) || 0;
         }
 
+        const THREE_COAT_SURCHARGE = 1250000;
+        const SPECIAL_REPAIR_MULTIPLIER = 1.5;
+
         function updateRowTotal(row, tierKey) {
-            const isPanel = row.classList.contains('panel-row');
-            const select = row.querySelector(isPanel ? '.panel-select' : '.labor-select');
-            const qtyInput = row.querySelector(isPanel ? '.panel-qty' : '.labor-qty');
-            const rateInput = row.querySelector(isPanel ? '.panel-rate' : '.labor-rate');
-            const totalInput = row.querySelector(isPanel ? '.panel-total-display' : '.labor-total-display');
+            const select = row.querySelector('.labor-select');
+            const qtyInput = row.querySelector('.labor-qty');
+            const rateInput = row.querySelector('.labor-rate');
+            const totalInput = row.querySelector('.labor-total-display');
+            const threeCoatInput = row.querySelector('.labor-three-coat');
+            const specialRepairInput = row.querySelector('.labor-special-repair');
             if (!select || !qtyInput) return 0;
 
             if (!select.value) {
@@ -384,30 +429,31 @@
             }
 
             const opt = select.options[select.selectedIndex];
-            const price = getPriceFromOption(opt, tierKey);
+            let price;
+            if (rateInput && rateInput.dataset.manual) {
+                price = parseFloat(rateInput.value) || 0;
+            } else {
+                price = getPriceFromOption(opt, tierKey);
+                if (specialRepairInput && specialRepairInput.checked) price *= SPECIAL_REPAIR_MULTIPLIER;
+                if (threeCoatInput && threeCoatInput.checked) price += THREE_COAT_SURCHARGE;
+                if (rateInput) rateInput.value = price;
+            }
             const qty = parseFloat(qtyInput.value) || 0;
             const rowTotal = price * qty;
-            if (rateInput) rateInput.value = price;
             if (totalInput) totalInput.value = rowTotal.toLocaleString('id-ID');
             return rowTotal;
         }
 
         function updatePriceDisplay() {
             const tierKey = getPriceTierKey();
-            let panelTotal = 0;
-            document.querySelectorAll('.panel-row').forEach(function(row) {
-                panelTotal += updateRowTotal(row, tierKey);
-            });
-
             let laborTotal = 0;
             document.querySelectorAll('.labor-row').forEach(function(row) {
                 laborTotal += updateRowTotal(row, tierKey);
             });
 
-            const grandTotal = panelTotal + laborTotal;
-            const summaryEl = document.getElementById('panel_price_summary');
-            if (panelTotal > 0 || laborTotal > 0) {
-                document.getElementById('display_panel_total').textContent = 'Rp ' + panelTotal.toLocaleString('id-ID');
+            const grandTotal = laborTotal;
+            const summaryEl = document.getElementById('labor_price_summary');
+            if (laborTotal > 0) {
                 document.getElementById('display_labor_total').textContent = 'Rp ' + laborTotal.toLocaleString('id-ID');
                 document.getElementById('display_grand_total').textContent  = 'Rp ' + grandTotal.toLocaleString('id-ID');
                 summaryEl.style.display = 'block';
@@ -423,9 +469,14 @@
             });
         });
 
+        // Expose so the Select2 init block (later scripts) can call them
+        window.updatePriceDisplay = updatePriceDisplay;
+        window.updateItemRow = updateItemRow;
+
         // Build item options HTML
         @php
-            $itemsFormatted = $items->map(function ($item) {
+            $itemsFormatted = $items->where('item_type', 'SP')->map(function ($item) {
+                $defaultStock = $item->stocks->where('location', 'default')->first();
                 $stock = (float) $item->stocks->sum('quantity');
                 $stockFormatted = $stock == floor($stock) ? number_format($stock, 0, '', '') : rtrim(rtrim(number_format($stock, 2, '.', ''), '0'), '.');
                 return [
@@ -433,6 +484,7 @@
                     'code' => $item->code,
                     'name' => $item->name,
                     'stock' => $stockFormatted,
+                    'price' => (float) (optional($defaultStock)->avg_cost ?? 0),
                     'smallest_uom' => $item->smallestUom,
                 ];
             });
@@ -441,11 +493,11 @@
 
         function buildItemOptions(selectedItemId = null) {
             const sid = (selectedItemId !== null && selectedItemId !== undefined) ? String(selectedItemId) : '';
-            let html = '<option value="">Select Item (Optional)</option>';
+            let html = '<option value="">Pilih Sparepart</option>';
             itemsData.forEach(item => {
                 const isSelected = sid !== '' && String(item.id) === sid;
                 html +=
-                    `<option value="${item.id}" data-stock="${item.stock}" data-uom="${item.smallest_uom?.code || '-'}" data-code="${item.code}" ${isSelected ? 'selected' : ''}>[${item.code}] ${item.name}</option>`;
+                    `<option value="${item.id}" data-stock="${item.stock}" data-uom="${(item.smallest_uom && item.smallest_uom.code) || '-'}" data-price="${item.price}" data-code="${item.code}" ${isSelected ? 'selected' : ''}>[${item.code}] ${item.name}</option>`;
             });
             return html;
         }
@@ -453,94 +505,48 @@
         // Stub - will be overridden once jQuery/Select2 are loaded
         function initItemSelect2() {}
 
-        const addItemBtn = document.getElementById('add-item');
+        function updateItemRow(row, selectedOpt = null) {
+            const select = row.querySelector('.item-select');
+            let price = 0;
+            if (selectedOpt && selectedOpt.dataset.price) {
+                price = parseFloat(selectedOpt.dataset.price) || 0;
+            } else if (select && select.value) {
+                const opt = select.querySelector('option[value="' + select.value + '"]');
+                if (opt && opt.dataset.price) {
+                    price = parseFloat(opt.dataset.price) || 0;
+                }
+            }
+            const qtyInput = row.querySelector('.item-qty');
+            const qty = qtyInput ? parseFloat(qtyInput.value) || 0 : 0;
+            const priceInput = row.querySelector('.item-price');
+            const totalInput = row.querySelector('.item-total');
+            if (priceInput) priceInput.value = price ? price.toLocaleString('id-ID') : '0';
+            if (totalInput) totalInput.value = (price * qty) ? (price * qty).toLocaleString('id-ID') : '0';
+        }
+
+        const addItemBtn = document.getElementById('add-sparepart');
         if (addItemBtn) addItemBtn.addEventListener('click', function() {
             const container = document.getElementById('items-container');
             const itemOptions = buildItemOptions();
 
-            const newItemRow = document.createElement('div');
-            newItemRow.className = 'item-row card mb-2 border-left-primary';
+            const newItemRow = document.createElement('tr');
+            newItemRow.className = 'item-row';
             newItemRow.innerHTML = `
-                <div class="card-body py-2">
-                    <div class="row align-items-center">
-                        <div class="col-md-4">
-                            <div class="form-group mb-0">
-                                <label><strong>Item</strong></label>
-                                <select name="items[${itemIndex}][item_id]" class="form-control item-select">
-                                    ${itemOptions}
-                                </select>
-                                <small class="form-text text-muted item-stock"></small>
-                            </div>
-                        </div>
-                        <div class="col-md-2">
-                            <div class="form-group mb-0">
-                                <label><strong>Qty</strong></label>
-                                <div class="input-group">
-                                    <input type="number" name="items[${itemIndex}][demand_quantity]" class="form-control qty" step="0.01" min="0.01" placeholder="0.00">
-                                    <div class="input-group-append"><span class="input-group-text uom-display">-</span></div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="form-group mb-0">
-                                <label><strong>Remark</strong></label>
-                                <input type="text" name="items[${itemIndex}][remark]" class="form-control" placeholder="e.g., Bundling HRM, WIP 39780">
-                            </div>
-                        </div>
-                        <div class="col-md-2 mt-3">
-                            <button type="button" class="btn btn-danger btn-sm remove-item"><i class="fas fa-trash"></i> Remove</button>
-                        </div>
-                    </div>
-                </div>`;
+                <td>
+                    <select name="items[${itemIndex}][item_id]" class="form-control form-control-sm item-select">
+                        ${itemOptions}
+                    </select>
+                </td>
+                <td><input type="text" class="form-control form-control-sm item-price text-right" readonly></td>
+                <td><input type="number" name="items[${itemIndex}][demand_quantity]" class="form-control form-control-sm item-qty text-right" step="0.01" min="0.01" value="1"></td>
+                <td><input type="text" class="form-control form-control-sm item-total text-right" readonly></td>
+                <td class="text-center">
+                    <button type="button" class="btn btn-danger btn-xs remove-item"><i class="fas fa-trash"></i></button>
+                </td>`;
             container.appendChild(newItemRow);
             itemIndex++;
-            attachItemListeners();
             initItemSelect2();
-        });
-
-        const addPanelBtn = document.getElementById('add-panel');
-        if (addPanelBtn) addPanelBtn.addEventListener('click', function() {
-            const container = document.getElementById('panels-container');
-            const newPanelRow = document.createElement('div');
-            newPanelRow.className = 'panel-row card mb-2 border-left-success';
-            newPanelRow.innerHTML = `
-                <div class="card-body py-2">
-                    <div class="form-group mb-1">
-                        <label class="mb-1"><strong>Panel</strong></label>
-                        <select name="panels[${panelIndex}][panel_id]" class="form-control form-control-sm panel-select">
-                            <option value="">-- Pilih Panel --</option>
-                            @foreach ($masterPanels as $mp)
-                                <option value="{{ $mp->id }}"
-                                    data-price="{{ $mp->price }}"
-                                    data-p0300="{{ $mp->price_0_300 }}"
-                                    data-p300500="{{ $mp->price_300_500 }}"
-                                    data-p500800="{{ $mp->price_500_800 }}"
-                                    data-p8002000="{{ $mp->price_800_2000 }}">{{ $mp->panel_code }} — {{ $mp->description }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="row">
-                        <div class="col-4">
-                            <label class="mb-1 small"><strong>Qty</strong></label>
-                            <input type="number" name="panels[${panelIndex}][qty]" class="form-control form-control-sm panel-qty" step="1" min="1" value="1">
-                        </div>
-                        <div class="col-4">
-                            <label class="mb-1 small"><strong>Rate</strong></label>
-                            <input type="number" class="form-control form-control-sm panel-rate" readonly>
-                        </div>
-                        <div class="col-4">
-                            <label class="mb-1 small"><strong>Total</strong></label>
-                            <input type="text" class="form-control form-control-sm panel-total-display" readonly>
-                        </div>
-                    </div>
-                    <div class="text-right mt-1">
-                        <button type="button" class="btn btn-danger btn-xs remove-panel"><i class="fas fa-trash"></i></button>
-                    </div>
-                </div>`;
-            container.appendChild(newPanelRow);
-            panelIndex++;
-            attachPanelListeners();
-            if (typeof initPanelSelect2 === 'function') initPanelSelect2();
+            updateItemRow(newItemRow);
         });
 
         const addLaborBtn = document.getElementById('add-labor');
@@ -551,9 +557,9 @@
             newLaborRow.innerHTML = `
                 <div class="card-body py-2">
                     <div class="form-group mb-1">
-                        <label class="mb-1"><strong>Labor</strong></label>
+                        <label class="mb-1"><strong>Panel</strong></label>
                         <select name="labors[${laborIndex}][labor_id]" class="form-control form-control-sm labor-select">
-                            <option value="">-- Pilih Labor --</option>
+                            <option value="">-- Pilih Panel --</option>
                             @foreach ($masterLabors as $ml)
                                 <option value="{{ $ml->id }}"
                                     data-price="{{ $ml->price }}"
@@ -571,11 +577,25 @@
                         </div>
                         <div class="col-4">
                             <label class="mb-1 small"><strong>Rate</strong></label>
-                            <input type="number" class="form-control form-control-sm labor-rate" readonly>
+                            <input type="number" name="labors[${laborIndex}][rate]" class="form-control form-control-sm labor-rate" step="0.01" min="0">
                         </div>
                         <div class="col-4">
                             <label class="mb-1 small"><strong>Total</strong></label>
                             <input type="text" class="form-control form-control-sm labor-total-display" readonly>
+                        </div>
+                    </div>
+                    <div class="row mt-1">
+                        <div class="col-6">
+                            <div class="custom-control custom-checkbox">
+                                <input type="checkbox" class="custom-control-input labor-three-coat" id="three_coat_${laborIndex}" name="labors[${laborIndex}][is_three_coat]" value="1">
+                                <label class="custom-control-label small" for="three_coat_${laborIndex}">Three Coat/Candy (+Rp 1.250.000)</label>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="custom-control custom-checkbox">
+                                <input type="checkbox" class="custom-control-input labor-special-repair" id="special_repair_${laborIndex}" name="labors[${laborIndex}][is_special_repair]" value="1">
+                                <label class="custom-control-label small" for="special_repair_${laborIndex}">Special Repair (x1.5)</label>
+                            </div>
                         </div>
                     </div>
                     <div class="text-right mt-1">
@@ -584,40 +604,30 @@
                 </div>`;
             container.appendChild(newLaborRow);
             laborIndex++;
-            attachLaborListeners();
             if (typeof initLaborSelect2 === 'function') initLaborSelect2();
         });
 
-        // ===== ROW LISTENERS =====
-        function attachPanelListeners() {
-            document.querySelectorAll('.panel-select').forEach(select => {
-                if (select.dataset.hasListener) return;
-                select.dataset.hasListener = '1';
-                select.onchange = function() {
-                    updatePriceDisplay();
-                };
-            });
-        }
-
-        function attachLaborListeners() {
-            document.querySelectorAll('.labor-select').forEach(select => {
-                if (select.dataset.hasListener) return;
-                select.dataset.hasListener = '1';
-                select.onchange = function() {
-                    updatePriceDisplay();
-                };
-            });
-        }
-
-        // Event delegation for qty — covers both static and dynamically added rows
+        // Event delegation for qty and manual rate — covers both static and dynamically added rows
         document.addEventListener('input', function(e) {
-            if (e.target.classList.contains('panel-qty') || e.target.classList.contains('labor-qty')) {
+            if (e.target.classList.contains('labor-qty')) {
                 updatePriceDisplay();
+            }
+            if (e.target.classList.contains('labor-rate')) {
+                e.target.dataset.manual = '1';
+                updatePriceDisplay();
+            }
+            if (e.target.classList.contains('item-qty')) {
+                const row = e.target.closest('.item-row');
+                if (row) updateItemRow(row);
             }
         });
 
-        attachPanelListeners();
-        attachLaborListeners();
+        // Event delegation for the Three Coat/Candy & Special Repair checkboxes
+        document.addEventListener('change', function(e) {
+            if (e.target.classList.contains('labor-three-coat') || e.target.classList.contains('labor-special-repair')) {
+                updatePriceDisplay();
+            }
+        });
 
         function attachItemListeners() {
             document.querySelectorAll('.item-select').forEach(select => {
@@ -625,7 +635,7 @@
                     const row = this.closest('.item-row');
                     const opt = this.options[this.selectedIndex];
                     row.querySelector('.item-stock').textContent = opt.value ?
-                        `Stock: ${opt.dataset.stock} ${opt.dataset.uom}` : '';
+                        'Stock: ' + opt.dataset.stock + ' ' + opt.dataset.uom : '';
                     row.querySelector('.uom-display').textContent = opt.dataset.uom || '-';
                 };
             });
@@ -634,10 +644,6 @@
         document.addEventListener('click', function(e) {
             if (e.target.closest('.remove-item')) {
                 if (document.querySelectorAll('.item-row').length > 1) e.target.closest('.item-row').remove();
-            }
-            if (e.target.closest('.remove-panel')) {
-                if (document.querySelectorAll('.panel-row').length > 1) e.target.closest('.panel-row').remove();
-                updatePriceDisplay();
             }
             if (e.target.closest('.remove-labor')) {
                 if (document.querySelectorAll('.labor-row').length > 1) e.target.closest('.labor-row').remove();
@@ -648,11 +654,15 @@
         attachItemListeners();
 
         // ===== STRIP BLANK ROWS BEFORE SUBMIT =====
-        document.querySelector('form').addEventListener('submit', function() {
-            document.querySelectorAll('.panel-row').forEach(function(row) {
-                const sel = row.querySelector('.panel-select');
-                if (!sel || !sel.value) row.remove();
-            });
+        document.querySelector('form').addEventListener('submit', function(e) {
+            const insuranceSel = document.getElementById('insurance_id');
+            if (document.getElementById('account_code').value === 'ASURANSI' && !insuranceSel.value) {
+                e.preventDefault();
+                insuranceSel.classList.add('is-invalid');
+                document.getElementById('insurance_id_error').style.display = 'block';
+                document.getElementById('insurance_group').scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
             document.querySelectorAll('.labor-row').forEach(function(row) {
                 const sel = row.querySelector('.labor-select');
                 if (!sel || !sel.value) row.remove();
@@ -679,6 +689,13 @@
                 $('#reference_wo_group').hide();
                 $('#reference_wo_id').val('');
             }
+            if (accountCode === 'ASURANSI') {
+                $('#insurance_group').show();
+            } else {
+                $('#insurance_group').hide();
+                $('#insurance_id').val('').removeClass('is-invalid');
+                $('#insurance_id_error').hide();
+            }
         }
 
         $('#account_code').on('change', function() {
@@ -691,16 +708,13 @@
                 if (!$(this).hasClass('select2-hidden-accessible')) {
                     const savedVal = $(this).val();
                     $(this).select2({
-                        placeholder: 'Select Item (Optional)',
+                        placeholder: 'Pilih Sparepart',
                         allowClear: true,
                         theme: 'bootstrap4',
                         width: '100%'
                     }).on('change', function() {
                         const row = this.closest('.item-row');
-                        const opt = this.options[this.selectedIndex];
-                        row.querySelector('.item-stock').textContent = opt.value ?
-                            'Stock: ' + (opt.dataset.stock || '0') + ' ' + (opt.dataset.uom || '') : '';
-                        row.querySelector('.uom-display').textContent = opt.dataset.uom || '-';
+                        if (row && typeof window.updateItemRow === 'function') window.updateItemRow(row);
                     });
                     if (savedVal) {
                         $(this).val(savedVal).trigger('change');
@@ -715,6 +729,10 @@
         // would re-wrap Select2's own .select2 container spans, corrupting the display.
         $(document).ready(function() {
             toggleRefWo();
+            $('#insurance_id').on('change', function() {
+                $(this).removeClass('is-invalid');
+                $('#insurance_id_error').hide();
+            });
 
             $('#reference_wo_id').select2({
                 placeholder: '-- Select Reference WO --',
@@ -723,41 +741,35 @@
             });
 
             initItemSelect2();
-            initPanelSelect2();
             initLaborSelect2();
         });
 
-        function initPanelSelect2() {
-            $('.panel-select').not('.select2-hidden-accessible').each(function() {
-                const savedVal = $(this).val();
-                $(this).select2({
-                    theme: 'bootstrap4',
-                    placeholder: '-- Pilih Panel --',
-                    allowClear: true,
-                    width: '100%'
-                }).on('change', function() {
-                    updatePriceDisplay();
-                });
-                if (savedVal) {
-                    $(this).val(savedVal).trigger('change');
-                }
-            });
-        }
+        // Clear the stored/manual rate only when the user actually changes the
+        // panel, so a newly chosen panel loads its own master price. This must
+        // be a jQuery handler: DOM0 onchange never fires for Select2-driven
+        // changes because jQuery .trigger('change') does not dispatch natively
+        // (there is no select.change() DOM method).
+        $(document).on('change', '.labor-select', function() {
+            const row = this.closest('.labor-row');
+            const rateInput = row ? row.querySelector('.labor-rate') : null;
+            if (rateInput) {
+                rateInput.value = '';
+                delete rateInput.dataset.manual;
+            }
+            updatePriceDisplay();
+        });
 
         function initLaborSelect2() {
             $('.labor-select').not('.select2-hidden-accessible').each(function() {
-                const savedVal = $(this).val();
                 $(this).select2({
                     theme: 'bootstrap4',
                     placeholder: '-- Pilih Labor --',
                     allowClear: true,
                     width: '100%'
-                }).on('change', function() {
-                    updatePriceDisplay();
                 });
-                if (savedVal) {
-                    $(this).val(savedVal).trigger('change');
-                }
+                // No .trigger('change') here — the stored selection is already
+                // rendered via the `selected` attribute, and triggering change
+                // would clear the stored manual rate back to the master price.
             });
         }
     </script>

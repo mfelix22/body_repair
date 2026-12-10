@@ -308,6 +308,10 @@
         $subtotal = (float) $estimasi->subtotal;
         $discountPercentage = (float) ($estimasi->discount_percentage ?? 0);
         $discountAmount = $estimasi->status === 'approved' ? (float) ($estimasi->discount_amount ?? 0) : 0;
+        $panelDiscountPercentage = (float) ($estimasi->panel_discount_percentage ?? 0);
+        $panelDiscountAmount = $estimasi->status === 'approved' ? (float) ($estimasi->panel_discount_amount ?? 0) : 0;
+        $sparepartDiscountPercentage = (float) ($estimasi->sparepart_discount_percentage ?? 0);
+        $sparepartDiscountAmount = $estimasi->status === 'approved' ? (float) ($estimasi->sparepart_discount_amount ?? 0) : 0;
         $grandTotal = $estimasi->status === 'approved' ? (float) $estimasi->total : $subtotal;
 
         $basePanels  = $wo->panelLabors->where('is_extra', false);
@@ -316,6 +320,13 @@
         $panelTotal = (float) $basePanels->sum('total_price');
         $baseLaborTotal = (float) $baseLabors->sum('total_price');
         $extraLaborTotal = (float) $extraLabors->sum('total_price');
+
+        // Panel is merged into the Labor total for now (Panel + Labor will be
+        // combined into a single "Labor" table later).
+        $laborTotal = $panelTotal + $baseLaborTotal;
+
+        $sparepartItems = $estimasi->items;
+        $sparepartTotal = (float) $sparepartItems->sum('total_price');
     @endphp
 
     {{-- ===== PRINT BUTTON ===== --}}
@@ -411,64 +422,9 @@
                         <td>:</td>
                         <td class="val">{{ optional($wo->customer)->phone ?? '-' }}</td>
                     </tr>
-                    <tr>
-                        <td>Status</td>
-                        <td>:</td>
-                        <td class="val">
-                            @php $badge = $estimasi->getStatusBadge(); @endphp
-                            {{ $badge['label'] }}
-                        </td>
-                    </tr>
-                    <tr>
-                        <td>Estimasi Date</td>
-                        <td>:</td>
-                        <td class="val">{{ $idDate($estimasi->created_at) }}</td>
-                    </tr>
                 </table>
             </td>
         </tr>
-    </table>
-
-    <div class="section-label">Panel yang Dikerjakan</div>
-    <table class="items-table">
-        <thead>
-            <tr>
-                <th style="width:12%">Panel Code</th>
-                <th style="width:38%">Panel</th>
-                <th style="width:8%" class="text-center">Qty</th>
-                <th style="width:18%">Rate</th>
-                <th style="width:10%">Discount</th>
-                <th style="width:14%">Total</th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse ($basePanels as $panel)
-                <tr>
-                    <td>{{ $panel->panel?->panel_code ?? '-' }}</td>
-                    <td>{{ $panel->description }}</td>
-                    <td class="text-center">{{ number_format($panel->qty, 0) }}</td>
-                    <td class="text-right">Rp {{ number_format($panel->rate ?? 0, 0, ',', '.') }}</td>
-                    <td class="text-center">
-                        {{ $discountAmount > 0 ? number_format($discountPercentage, 1) . '%' : '-' }}
-                    </td>
-                    <td class="text-right">Rp {{ number_format($panel->total_price ?? 0, 0, ',', '.') }}</td>
-                </tr>
-            @empty
-                <tr>
-                    <td colspan="6" class="text-center" style="color:#999;">—</td>
-                </tr>
-            @endforelse
-            @for ($i = $basePanels->count(); $i < 3; $i++)
-                <tr class="empty-row">
-                    <td>&nbsp;</td>
-                    <td></td>
-                    <td></td>
-                    <td></td>
-                    <td></td>
-                    <td></td>
-                </tr>
-            @endfor
-        </tbody>
     </table>
 
     @if ($baseLabors->isNotEmpty())
@@ -491,7 +447,13 @@
                         <td>{{ $labor->description }}</td>
                         <td class="text-center">{{ number_format($labor->qty, 0) }}</td>
                         <td class="text-right">Rp {{ number_format($labor->rate ?? 0, 0, ',', '.') }}</td>
-                        <td class="text-center">-</td>
+                        <td class="text-center">
+                            @if ($panelDiscountPercentage > 0)
+                                {{ number_format($panelDiscountPercentage, 0) }}%
+                            @else
+                                -
+                            @endif
+                        </td>
                         <td class="text-right">Rp {{ number_format($labor->total_price ?? 0, 0, ',', '.') }}</td>
                     </tr>
                 @endforeach
@@ -519,8 +481,48 @@
                         <td>{{ $labor->description }}</td>
                         <td class="text-center">{{ number_format($labor->qty, 0) }}</td>
                         <td class="text-right">Rp {{ number_format($labor->rate ?? 0, 0, ',', '.') }}</td>
-                        <td class="text-center">-</td>
+                        <td class="text-center">
+                            @if ($panelDiscountPercentage > 0)
+                                {{ number_format($panelDiscountPercentage, 0) }}%
+                            @else
+                                -
+                            @endif
+                        </td>
                         <td class="text-right">Rp {{ number_format($labor->total_price ?? 0, 0, ',', '.') }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+
+    @if ($sparepartItems->isNotEmpty())
+        <div class="section-label">Sparepart Dibutuhkan (untuk disediakan oleh Asuransi)</div>
+        <table class="items-table">
+            <thead>
+                <tr>
+                    <th style="width:38%">Sparepart</th>
+                    <th style="width:8%" class="text-center">Qty</th>
+                    <th style="width:16%">Harga Satuan</th>
+                    <th style="width:10%" class="text-center">Discount</th>
+                    <th style="width:18%">Jumlah</th>
+                    <th style="width:10%">Sumber</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($sparepartItems as $spItem)
+                    <tr>
+                        <td>{{ $spItem->description }}</td>
+                        <td class="text-center">{{ number_format($spItem->quantity, 0) }}</td>
+                        <td class="text-right">Rp {{ number_format($spItem->unit_price, 0, ',', '.') }}</td>
+                        <td class="text-center">
+                            @if ($sparepartDiscountPercentage > 0)
+                                {{ number_format($sparepartDiscountPercentage, 0) }}%
+                            @else
+                                -
+                            @endif
+                        </td>
+                        <td class="text-right">Rp {{ number_format($spItem->total_price, 0, ',', '.') }}</td>
+                        <td class="text-center">{{ $spItem->is_supply ? 'Supply Asuransi' : 'Stock Sendiri' }}</td>
                     </tr>
                 @endforeach
             </tbody>
@@ -537,24 +539,12 @@
     {{-- ===== BOTTOM: PAYMENT + TOTALS ===== --}}
     <table class="bottom-section">
         <tr>
-            <td style="width:55%;">
-                <div class="payment-info">
-                    <strong>Pembayaran Melalui</strong>
-                    <br>
-                    Rekening BCA : <strong>088 869 5080</strong><br>
-                    a.n <strong>PT Hartono Auto Studio</strong>
-                </div>
-            </td>
-            <td style="width:45%;">
-                <table class="totals-table">
-                    <tr>
-                        <td style="width:45%"><strong>Total Panel</strong></td>
-                        <td class="text-right">Rp {{ number_format($panelTotal, 0, ',', '.') }}</td>
-                    </tr>
-                    @if ($baseLaborTotal > 0)
+            <td style="width:100%;">
+                <table class="totals-table" style="margin-left:auto;">
+                    @if ($laborTotal > 0)
                         <tr>
-                            <td><strong>Total Labor</strong></td>
-                            <td class="text-right">Rp {{ number_format($baseLaborTotal, 0, ',', '.') }}</td>
+                            <td style="width:45%"><strong>Total Labor</strong></td>
+                            <td class="text-right">Rp {{ number_format($laborTotal, 0, ',', '.') }}</td>
                         </tr>
                     @endif
                     @if ($extraLaborTotal > 0)
@@ -563,18 +553,34 @@
                             <td class="text-right">Rp {{ number_format($extraLaborTotal, 0, ',', '.') }}</td>
                         </tr>
                     @endif
+                    @if ($sparepartTotal > 0)
+                        <tr>
+                            <td><strong>Total Sparepart</strong></td>
+                            <td class="text-right">Rp {{ number_format($sparepartTotal, 0, ',', '.') }}</td>
+                        </tr>
+                    @endif
                     <tr>
                         <td><strong>Subtotal</strong></td>
                         <td class="text-right">Rp {{ number_format($subtotal, 0, ',', '.') }}</td>
                     </tr>
-                    @if ($discountAmount > 0)
+                    @if ($panelDiscountAmount > 0)
                         <tr>
                             <td>
-                                <strong>Discount</strong>
-                                <small class="text-muted">({{ number_format($discountPercentage, 2) }}%)</small>
+                                <strong>Discount Panel</strong>
+                                <small class="text-muted">({{ number_format($panelDiscountPercentage, 2) }}%)</small>
                             </td>
                             <td class="text-right" style="color:#c00;">
-                                — Rp {{ number_format($discountAmount, 0, ',', '.') }}</td>
+                                — Rp {{ number_format($panelDiscountAmount, 0, ',', '.') }}</td>
+                        </tr>
+                    @endif
+                    @if ($sparepartDiscountAmount > 0)
+                        <tr>
+                            <td>
+                                <strong>Discount Sparepart</strong>
+                                <small class="text-muted">({{ number_format($sparepartDiscountPercentage, 2) }}%)</small>
+                            </td>
+                            <td class="text-right" style="color:#c00;">
+                                — Rp {{ number_format($sparepartDiscountAmount, 0, ',', '.') }}</td>
                         </tr>
                     @endif
                     <tr class="grand-total">
@@ -601,7 +607,7 @@
             <td style="width:55%;">
                 <div class="company-footer">
                     <strong>PT Hartono Auto Studio</strong><br>
-                    Jl. Demak No. 166 - 168, Gundih, Kec. Bubutan, Surabaya, Jawa Timur, 60172<br>
+                    Jl. Daan Mogot Km. 1 No. 99, RT.6/RW.5, Duri Kepa, Kecamatan Kebon Jeruk, Kota Jakarta Barat, DKI Jakarta 11510<br>
                     Jam Buka: Senin-Jumat 08:00-17:00 Sabtu 08:00-13:00<br>
                     <a href="mailto:hrautostudio@hartonomotor.com">hrautostudio@hartonomotor.com</a><br>
                     +62 877 2095 5959

@@ -27,7 +27,11 @@
                                     disabled onchange="updateWorkOrderDetails()">
                                     @foreach ($workOrders as $wo)
                                         <option value="{{ $wo->id }}" data-subtotal="{{ $wo->grand_total }}"
-                                            data-discount-amt="{{ ($wo->approvedProforma?->discount_amount ?? 0) + ($wo->approvedProforma?->voucher_amount ?? 0) }}"
+                                            data-account-code="{{ $wo->account_code }}"
+                                            data-panel-pct="{{ $wo->estimasi_discount_percentage_panel }}"
+                                            data-sparepart-pct="{{ $wo->estimasi_discount_percentage_sparepart }}"
+                                            data-estimasi-number="{{ $wo->activeEstimasi?->estimasi_number ?? '' }}"
+                                            data-discount-amt="{{ $wo->usesEstimasiDiscount() ? $wo->estimasiDiscountAmount() : (($wo->approvedProforma?->discount_amount ?? 0) + ($wo->approvedProforma?->voucher_amount ?? 0)) }}"
                                             data-proforma="{{ $wo->approvedProforma?->proforma_number ?? '' }}"
                                             {{ $selectedWorkOrderId == $wo->id ? 'selected' : '' }}>
                                             {{ $wo->wo_number }} - {{ $wo->customer->name }}
@@ -44,7 +48,11 @@
                                     <option value="">Select Work Order</option>
                                     @foreach ($workOrders as $wo)
                                         <option value="{{ $wo->id }}" data-subtotal="{{ $wo->grand_total }}"
-                                            data-discount-amt="{{ ($wo->approvedProforma?->discount_amount ?? 0) + ($wo->approvedProforma?->voucher_amount ?? 0) }}"
+                                            data-account-code="{{ $wo->account_code }}"
+                                            data-panel-pct="{{ $wo->estimasi_discount_percentage_panel }}"
+                                            data-sparepart-pct="{{ $wo->estimasi_discount_percentage_sparepart }}"
+                                            data-estimasi-number="{{ $wo->activeEstimasi?->estimasi_number ?? '' }}"
+                                            data-discount-amt="{{ $wo->usesEstimasiDiscount() ? $wo->estimasiDiscountAmount() : (($wo->approvedProforma?->discount_amount ?? 0) + ($wo->approvedProforma?->voucher_amount ?? 0)) }}"
                                             data-proforma="{{ $wo->approvedProforma?->proforma_number ?? '' }}"
                                             {{ old('work_order_id') == $wo->id ? 'selected' : '' }}>
                                             {{ $wo->wo_number }} - {{ $wo->customer->name }}
@@ -61,7 +69,7 @@
                         {{-- Proforma info banner --}}
                         <div id="proformaBanner" class="alert alert-info" style="display:none;">
                             <i class="fas fa-file-invoice"></i>
-                            Linked Proforma: <strong id="proformaNumber">—</strong> &nbsp;|&nbsp;
+                            Linked Proforma / Estimasi: <strong id="proformaNumber">—</strong> &nbsp;|&nbsp;
                             Discount: <strong id="proformaDiscount">—</strong>
                         </div>
 
@@ -104,17 +112,23 @@
                         <div class="row">
                             <div class="col-md-6">
                                 <div class="form-group">
-                                    <label>Discount % <small class="text-muted">(from Proforma)</small></label>
+                                    <label>Discount % <small class="text-muted">(from Proforma / Estimasi)</small></label>
                                     <input type="text" id="discountPctDisplay" class="form-control" readonly disabled>
                                 </div>
                             </div>
                             <div class="col-md-6">
                                 <div class="form-group">
-                                    <label>Discount Amount <small class="text-muted">(from Proforma)</small></label>
+                                    <label>Discount Amount <small class="text-muted">(from Proforma / Estimasi)</small></label>
                                     <input type="text" id="discount_amount_display" class="form-control" readonly
                                         disabled>
                                 </div>
                             </div>
+                        </div>
+
+                        <div class="form-group" id="materai_group" style="display: none;">
+                            <label for="materai_amount">Materai</label>
+                            <input type="text" id="materai_amount" class="form-control" readonly disabled
+                                value="Rp 0">
                         </div>
 
                         <div class="form-group">
@@ -123,11 +137,30 @@
                                 style="font-weight: bold; font-size: 1.2em;">
                         </div>
 
-                        <div class="form-group">
+                        {{-- <div class="form-group">
                             <label for="qq">QQ</label>
                             <input type="text" name="qq" id="qq" class="form-control"
                                 value="{{ old('qq') }}">
-                        </div>
+                        </div> --}}
+
+                        @if ($isFinance)
+                            <div class="form-group" id="or_amount_group" style="display:none;">
+                                <label for="or_amount">OR (Own Risk) Amount</label>
+                                <div class="input-group">
+                                    <div class="input-group-prepend">
+                                        <span class="input-group-text">Rp</span>
+                                    </div>
+                                    <input type="number" name="or_amount" id="or_amount"
+                                        class="form-control @error('or_amount') is-invalid @enderror"
+                                        step="1" min="0" value="{{ old('or_amount', 0) }}"
+                                        oninput="updateWorkOrderDetails()">
+                                    @error('or_amount')
+                                        <span class="invalid-feedback">{{ $message }}</span>
+                                    @enderror
+                                </div>
+                                <small class="text-muted">Khusus Work Order Asuransi. Hanya dapat diisi oleh Finance.</small>
+                            </div>
+                        @endif
 
                         <div class="form-group">
                             <label for="notes">Notes</label>
@@ -156,14 +189,46 @@
             const discountAmt = parseFloat(opt.dataset.discountAmt) || 0;
             const effectivePct = subtotal > 0 ? (discountAmt / subtotal * 100) : 0;
             const proformaNum = opt.dataset.proforma || '';
-            const total = subtotal - discountAmt;
+            const accountCode = opt.dataset.accountCode || '';
+            const panelPct = parseFloat(opt.dataset.panelPct) || 0;
+            const sparepartPct = parseFloat(opt.dataset.sparepartPct) || 0;
+            const estimasiNumber = opt.dataset.estimasiNumber || '';
+            const baseTotal = subtotal - discountAmt;
+            const materai = baseTotal > 5000000 ? 10000 : 0;
+            const total = baseTotal + materai;
+
+            const orGroup = document.getElementById('or_amount_group');
+            if (orGroup) {
+                orGroup.style.display = accountCode === 'ASURANSI' ? 'block' : 'none';
+            }
+
+            const materaiGroup = document.getElementById('materai_group');
+            if (materaiGroup) {
+                materaiGroup.style.display = materai > 0 ? 'block' : 'none';
+            }
+
+            let pctDisplay;
+            if (estimasiNumber) {
+                const parts = [];
+                if (panelPct > 0) parts.push(`Panel ${panelPct.toFixed(2)}%`);
+                if (sparepartPct > 0) parts.push(`Sparepart ${sparepartPct.toFixed(2)}%`);
+                pctDisplay = parts.length ? parts.join(' / ') : '0.00%';
+            } else {
+                pctDisplay = effectivePct.toFixed(2) + '%';
+            }
 
             document.getElementById('subtotal').value = fmt(subtotal);
-            document.getElementById('discountPctDisplay').value = effectivePct.toFixed(2) + '%';
+            document.getElementById('discountPctDisplay').value = pctDisplay;
             document.getElementById('discount_amount_display').value = fmt(discountAmt);
+            document.getElementById('materai_amount').value = fmt(materai);
             document.getElementById('grand_total').value = fmt(total);
 
-            if (proformaNum) {
+            if (estimasiNumber) {
+                document.getElementById('proformaNumber').textContent = estimasiNumber;
+                document.getElementById('proformaDiscount').textContent =
+                    discountAmt > 0 ? (fmt(discountAmt) + ' (' + pctDisplay + ')') : 'No discount';
+                document.getElementById('proformaBanner').style.display = 'block';
+            } else if (proformaNum) {
                 document.getElementById('proformaNumber').textContent = proformaNum;
                 document.getElementById('proformaDiscount').textContent =
                     discountAmt > 0 ? (fmt(discountAmt) + ' (' + effectivePct.toFixed(2) + '%)') : 'No discount';

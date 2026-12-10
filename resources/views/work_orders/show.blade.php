@@ -36,6 +36,9 @@
                                         <i class="fas fa-play"></i> Start Work
                                     </button>
                                 </form>
+                                <button type="button" class="btn btn-danger btn-sm" data-toggle="modal" data-target="#cancelRequestModal">
+                                    <i class="fas fa-times"></i> Request Cancellation
+                                </button>
                             @endif
                         @elseif($workOrder->status === 'in_progress')
                             @if (\App\Helpers\PermissionHelper::canUpdate('work_orders'))
@@ -53,6 +56,20 @@
                                 <a href="{{ route('bon_outs.createFromWO', $workOrder) }}" class="btn btn-warning btn-sm">
                                     <i class="fas fa-dolly-flatbed"></i> Create Bon Out
                                 </a>
+                            @endif
+                            @if ($workOrder->bonOuts->count() > 0)
+                                <div class="btn-group">
+                                    <button type="button" class="btn btn-info btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                                        <i class="fas fa-dolly-flatbed"></i> Bon Out <span class="badge badge-light">{{ $workOrder->bonOuts->count() }}</span>
+                                    </button>
+                                    <div class="dropdown-menu dropdown-menu-right">
+                                        @foreach ($workOrder->bonOuts as $bo)
+                                            <a class="dropdown-item" href="{{ route('bon_outs.show', $bo) }}">
+                                                Bon Out #{{ $bo->bon_out_number }}
+                                            </a>
+                                        @endforeach
+                                    </div>
+                                </div>
                             @endif
                             @if (\App\Helpers\PermissionHelper::canUpdate('work_orders'))
                                 @php $hasIncompleteBonOuts = $workOrder->hasIncompleteBonOuts(); @endphp
@@ -73,23 +90,32 @@
                                 @endif
                             @endif
                         @elseif($workOrder->status === 'completed')
-                            @foreach ($workOrder->bonOuts as $bo)
-                                <a href="{{ route('bon_outs.show', $bo) }}" class="btn btn-info btn-sm">
-                                    <i class="fas fa-dolly-flatbed"></i> Bon Out #{{ $bo->bon_out_number }}
-                                </a>
-                            @endforeach
+                            @if ($workOrder->bonOuts->count() > 0)
+                                <div class="btn-group">
+                                    <button type="button" class="btn btn-info btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                                        <i class="fas fa-dolly-flatbed"></i> Bon Out <span class="badge badge-light">{{ $workOrder->bonOuts->count() }}</span>
+                                    </button>
+                                    <div class="dropdown-menu dropdown-menu-right">
+                                        @foreach ($workOrder->bonOuts as $bo)
+                                            <a class="dropdown-item" href="{{ route('bon_outs.show', $bo) }}">
+                                                Bon Out #{{ $bo->bon_out_number }}
+                                            </a>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endif
                             @php
                                 $pf = $workOrder->proformaInvoice;
                                 $inv = $workOrder->activeInvoice;
                             @endphp
 
                             {{-- SA: Create Proforma (only if no proforma AND no invoice yet) --}}
-                            @if (\App\Helpers\PermissionHelper::canCreate('proforma_invoices') && !$pf && !$inv)
+                            {{-- @if (\App\Helpers\PermissionHelper::canCreate('proforma_invoices') && !$pf && !$inv)
                                 <a href="{{ route('proforma_invoices.create', ['work_order_id' => $workOrder->id]) }}"
                                     class="btn btn-warning btn-sm">
                                     <i class="fas fa-file-alt"></i> Create Proforma
                                 </a>
-                            @endif
+                            @endif --}}
 
                             {{-- Proforma status link (visible to anyone who can view proformas) --}}
                             @if ($pf)
@@ -112,10 +138,19 @@
                                 </a>
                             @endif
 
-                            {{-- Finance: Create Invoice — locked by proforma state --}}
+                            {{-- Finance: Create Invoice — locked by proforma state and estimasi state --}}
                             @if (\App\Helpers\PermissionHelper::canCreate('invoices') && !$inv)
-                                @if (!$pf || in_array($pf->status, ['approved', 'no_discount']))
-                                    {{-- No proforma (no discount) OR proforma approved: Finance can invoice --}}
+                                @php
+                                    $hasPendingEstimasi = $workOrder->estimasis()->where('status', 'pending_approval')->exists();
+                                @endphp
+                                @if ($hasPendingEstimasi)
+                                    <button type="button" class="btn btn-secondary btn-sm" disabled
+                                        title="An Estimasi is pending approval — cannot invoice until it is approved.">
+                                        <i class="fas fa-file-invoice-dollar"></i> Create Invoice
+                                        <span class="badge badge-warning">Awaiting Estimasi</span>
+                                    </button>
+                                @elseif ($workOrder->usesEstimasiDiscount() || !$pf || in_array($pf->status, ['approved', 'no_discount']))
+                                    {{-- Estimasi-driven WO, no proforma (no discount) OR proforma approved: Finance can invoice --}}
                                     <a href="{{ route('invoices.create', ['work_order_id' => $workOrder->id]) }}"
                                         class="btn btn-success btn-sm">
                                         <i class="fas fa-file-invoice-dollar"></i> Create Invoice
@@ -134,6 +169,17 @@
                                     </button>
                                 @endif
                             @endif
+
+                            {{-- Reopen: SA/Manager/Admin can send a completed WO back to in_progress
+                                 (e.g. forgotten panel). Blocked once an invoice exists. --}}
+                            @if (
+                                !$inv &&
+                                    auth()->user()->hasAnyRole(['service_advisor', 'manager', 'admin', 'super_admin']))
+                                <button type="button" class="btn btn-outline-danger btn-sm" data-toggle="modal"
+                                    data-target="#reopenModal">
+                                    <i class="fas fa-undo"></i> Reopen
+                                </button>
+                            @endif
                         @elseif($workOrder->status === 'invoiced')
                             @php $activeInv = $workOrder->activeInvoice; @endphp
                             @if ($activeInv)
@@ -148,11 +194,31 @@
                                     <span class="badge badge-danger">Cancelled</span>
                                 </a>
                             @endif
-                            @foreach ($workOrder->bonOuts as $bo)
-                                <a href="{{ route('bon_outs.show', $bo) }}" class="btn btn-info btn-sm">
-                                    <i class="fas fa-dolly-flatbed"></i> Bon Out #{{ $bo->bon_out_number }}
-                                </a>
-                            @endforeach
+                            @if ($workOrder->bonOuts->count() > 0)
+                                <div class="btn-group">
+                                    <button type="button" class="btn btn-info btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                                        <i class="fas fa-dolly-flatbed"></i> Bon Out <span class="badge badge-light">{{ $workOrder->bonOuts->count() }}</span>
+                                    </button>
+                                    <div class="dropdown-menu dropdown-menu-right">
+                                        @foreach ($workOrder->bonOuts as $bo)
+                                            <a class="dropdown-item" href="{{ route('bon_outs.show', $bo) }}">
+                                                Bon Out #{{ $bo->bon_out_number }}
+                                            </a>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endif
+                        @elseif($workOrder->status === 'pending_cancellation')
+                            @php $sigit = \App\Models\User::where('name', 'like', '%Sigit%')->first(); @endphp
+                            @if ($sigit && auth()->user()->id === $sigit->id)
+                                <form action="{{ route('work_orders.approve_cancel', $workOrder) }}" method="POST" class="d-inline"
+                                    onsubmit="return confirm('Approve cancellation of this Work Order?')">
+                                    @csrf
+                                    <button type="submit" class="btn btn-success btn-sm">
+                                        <i class="fas fa-check"></i> Approve Cancellation
+                                    </button>
+                                </form>
+                            @endif
                         @endif
                         @include('partials.wo_status_badge', ['status' => $workOrder->status])
                     </div>
@@ -187,6 +253,12 @@
                                         @endif
                                     </td>
                                 </tr>
+                                @if ($workOrder->account_code === 'ASURANSI')
+                                    <tr>
+                                        <th>Asuransi:</th>
+                                        <td>{{ $workOrder->insurance?->name ?? '-' }}</td>
+                                    </tr>
+                                @endif
                                 <tr>
                                     <th>Sales Name:</th>
                                     <td>{{ $workOrder->sa_sales ?? '-' }}</td>
@@ -266,30 +338,74 @@
                                 @endif
                                 @if ($laborTotal > 0)
                                     <tr>
-                                        <th>Total Labor:</th>
+                                        <th>Total Jasa:</th>
                                         <td class="text-right">Rp {{ number_format($laborTotal, 0, ',', '.') }}</td>
                                     </tr>
                                 @endif
                                 @if ($extraMaterial > 0)
                                     <tr>
-                                        <th>Extra Materials:</th>
+                                        <th>Sparepart:</th>
                                         <td class="text-right text-info">+ Rp {{ number_format($extraMaterial, 0, ',', '.') }}</td>
                                     </tr>
                                 @endif
                                 @if ($extraLabor > 0)
                                     <tr>
-                                        <th>Extra Labor:</th>
+                                        <th>Extra Jasa:</th>
                                         <td class="text-right text-info">+ Rp {{ number_format($extraLabor, 0, ',', '.') }}</td>
                                     </tr>
                                 @endif
-                                <tr class="table-success">
-                                    <th><strong>Grand Total:</strong></th>
-                                    <td class="text-right"><strong>Rp {{ number_format($workOrder->grand_total, 0, ',', '.') }}</strong></td>
-                                </tr>
+                                @if ($workOrder->usesEstimasiDiscount() && $workOrder->estimasiDiscountAmount() > 0)
+                                    <tr>
+                                        <th>Grand Total:</th>
+                                        <td class="text-right">Rp {{ number_format($workOrder->grand_total, 0, ',', '.') }}</td>
+                                    </tr>
+                                    @if ($workOrder->panelDiscountAmount() > 0)
+                                        <tr>
+                                            <th>Panel/Labor Discount:</th>
+                                            <td class="text-right text-danger">
+                                                — Rp {{ number_format($workOrder->panelDiscountAmount(), 0, ',', '.') }}
+                                                <small class="text-muted">({{ number_format($workOrder->estimasi_discount_percentage_panel, 2) }}% of Rp {{ number_format($workOrder->labor_total, 0, ',', '.') }})</small>
+                                            </td>
+                                        </tr>
+                                    @endif
+                                    @if ($workOrder->sparepartDiscountAmount() > 0)
+                                        <tr>
+                                            <th>Sparepart Discount:</th>
+                                            <td class="text-right text-danger">
+                                                — Rp {{ number_format($workOrder->sparepartDiscountAmount(), 0, ',', '.') }}
+                                                <small class="text-muted">({{ number_format($workOrder->estimasi_discount_percentage_sparepart, 2) }}% of Rp {{ number_format($workOrder->material_total, 0, ',', '.') }})</small>
+                                            </td>
+                                        </tr>
+                                    @endif
+                                    <tr>
+                                        <th>Total Estimasi Discount:</th>
+                                        <td class="text-right text-danger">
+                                            — Rp {{ number_format($workOrder->estimasiDiscountAmount(), 0, ',', '.') }}
+                                            @if ($workOrder->activeEstimasi)
+                                                <small class="text-muted d-block">({{ $workOrder->activeEstimasi->estimasi_number }})</small>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                    <tr class="table-success">
+                                        <th><strong>Discounted Total:</strong></th>
+                                        <td class="text-right"><strong>Rp {{ number_format($workOrder->discountedGrandTotal(), 0, ',', '.') }}</strong></td>
+                                    </tr>
+                                @else
+                                    <tr class="table-success">
+                                        <th><strong>Grand Total:</strong></th>
+                                        <td class="text-right"><strong>Rp {{ number_format($workOrder->grand_total, 0, ',', '.') }}</strong></td>
+                                    </tr>
+                                @endif
                                 <tr>
                                     <th>Status:</th>
                                     <td>@include('partials.wo_status_badge', ['status' => $workOrder->status])</td>
                                 </tr>
+                                @if ($workOrder->cancellation_reason)
+                                    <tr>
+                                        <th>Cancellation Reason:</th>
+                                        <td>{{ $workOrder->cancellation_reason }}</td>
+                                    </tr>
+                                @endif
                                 @if ($workOrder->started_at)
                                     <tr>
                                         <th>Start Work:</th>
@@ -300,6 +416,18 @@
                                     <tr>
                                         <th>Complete Work:</th>
                                         <td>{{ $workOrder->completed_at->format('d M Y, H:i') }}</td>
+                                    </tr>
+                                @endif
+                                @if ($workOrder->reopened_at)
+                                    <tr>
+                                        <th>Reopened:</th>
+                                        <td>
+                                            {{ $workOrder->reopened_at->format('d M Y, H:i') }}
+                                            by {{ $workOrder->reopener->name ?? '-' }}
+                                            @if ($workOrder->reopen_reason)
+                                                <br><small class="text-muted">{{ $workOrder->reopen_reason }}</small>
+                                            @endif
+                                        </td>
                                     </tr>
                                 @endif
                             </table>
@@ -314,22 +442,15 @@
 
                     <hr>
                     @php
-                        $canAddLabor =
-                            $workOrder->status !== 'invoiced' &&
-                            !$workOrder->proformaInvoice &&
-                            \App\Helpers\PermissionHelper::canUpdate('work_orders');
-                    @endphp
-                    @php
-                        $basePanels   = $workOrder->panelLabors->where('is_extra', false);
-                        $baseLabors   = $workOrder->generalLabors->where('is_extra', false);
-                        $extraLabors  = $workOrder->generalLabors->where('is_extra', true);
+                        $basePanels = $workOrder->panelLabors->where('is_extra', false);
+                        $baseLabors = $workOrder->generalLabors->where('is_extra', false);
                     @endphp
 
-                    {{-- Base Panels --}}
+                    {{-- Base Panels + Base Labors --}}
                     <div class="d-flex align-items-center mb-2">
                         <h6 class="mb-0">Panel yang Dikerjakan</h6>
                     </div>
-                    @if ($basePanels->isNotEmpty())
+                    @if ($basePanels->isNotEmpty() || $baseLabors->isNotEmpty())
                         <table class="table table-striped table-bordered">
                             <thead class="thead-light">
                                 <tr>
@@ -338,17 +459,26 @@
                                     <th class="text-center">Qty</th>
                                     <th class="text-right">Rate (Rp)</th>
                                     <th class="text-right">Total (Rp)</th>
+                                    <th>Flags</th>
                                     <th>Remarks</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach ($basePanels as $wol)
+                                @foreach ($basePanels->concat($baseLabors) as $wol)
                                     <tr>
-                                        <td>{{ $wol->panel?->panel_code ?? '—' }}</td>
+                                        <td>{{ $wol->panel?->panel_code ?? $wol->labor?->labor_code ?? '—' }}</td>
                                         <td>{{ $wol->description }}</td>
                                         <td class="text-center">{{ number_format($wol->qty, 0) }}</td>
                                         <td class="text-right">{{ $wol->rate ? number_format($wol->rate, 0, ',', '.') : '<span class="text-muted">—</span>' }}</td>
                                         <td class="text-right"><strong>{{ $wol->total_price ? number_format($wol->total_price, 0, ',', '.') : '—' }}</strong></td>
+                                        <td>
+                                            @if ($wol->is_three_coat)
+                                                <span class="badge badge-info">Three Coat/Candy</span>
+                                            @endif
+                                            @if ($wol->is_special_repair)
+                                                <span class="badge badge-warning">Special Repair</span>
+                                            @endif
+                                        </td>
                                         <td>{{ $wol->remarks ?? '-' }}</td>
                                     </tr>
                                 @endforeach
@@ -358,99 +488,39 @@
                         <p class="text-muted">Belum ada panel.</p>
                     @endif
 
-                    {{-- Base Labors --}}
+                    {{-- Sparepart yang Digunakan --}}
                     <div class="d-flex align-items-center mb-2 mt-3">
-                        <h6 class="mb-0">Labor yang Dikerjakan</h6>
+                        <h6 class="mb-0">Sparepart yang Digunakan</h6>
                     </div>
-                    @if ($baseLabors->isNotEmpty())
+                    @if ($workOrder->items->isNotEmpty())
                         <table class="table table-striped table-bordered">
                             <thead class="thead-light">
                                 <tr>
                                     <th>Code</th>
-                                    <th>Labor</th>
+                                    <th>Sparepart</th>
                                     <th class="text-center">Qty</th>
-                                    <th class="text-right">Rate (Rp)</th>
+                                    <th>UOM</th>
+                                    <th class="text-right">Harga Satuan (Rp)</th>
                                     <th class="text-right">Total (Rp)</th>
-                                    <th>Remarks</th>
+                                    <th>Remark</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach ($baseLabors as $wol)
+                                @foreach ($workOrder->items as $woItem)
                                     <tr>
-                                        <td>{{ $wol->labor?->labor_code ?? '—' }}</td>
-                                        <td>{{ $wol->description }}</td>
-                                        <td class="text-center">{{ number_format($wol->qty, 0) }}</td>
-                                        <td class="text-right">{{ $wol->rate ? number_format($wol->rate, 0, ',', '.') : '<span class="text-muted">—</span>' }}</td>
-                                        <td class="text-right"><strong>{{ $wol->total_price ? number_format($wol->total_price, 0, ',', '.') : '—' }}</strong></td>
-                                        <td>{{ $wol->remarks ?? '-' }}</td>
+                                        <td>{{ $woItem->item?->code ?? '—' }}</td>
+                                        <td>{{ $woItem->item?->name ?? '—' }}</td>
+                                        <td class="text-center">{{ number_format($woItem->actual_quantity ?? $woItem->demand_quantity, 2) }}</td>
+                                        <td>{{ $woItem->uom?->code ?? optional($woItem->item?->smallestUom)->name ?? '-' }}</td>
+                                        <td class="text-right">{{ $woItem->unit_price ? number_format($woItem->unit_price, 0, ',', '.') : '—' }}</td>
+                                        <td class="text-right"><strong>{{ $woItem->total_price ? number_format($woItem->total_price, 0, ',', '.') : '—' }}</strong></td>
+                                        <td>{{ $woItem->remark ?? '-' }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>
                         </table>
                     @else
-                        <p class="text-muted">Belum ada labor.</p>
-                    @endif
-
-                    {{-- Extra Labors --}}
-                    <div class="d-flex align-items-center mb-2 mt-3">
-                        <h6 class="mb-0 mr-3">Extra Labor</h6>
-                        @if ($canAddLabor)
-                            <button type="button" class="btn btn-warning btn-sm" data-toggle="modal"
-                                data-target="#addLaborModal">
-                                <i class="fas fa-plus"></i> Add Extra Labor
-                            </button>
-                        @endif
-                    </div>
-                    @if ($extraLabors->isNotEmpty())
-                        <table class="table table-striped table-bordered">
-                            <thead class="thead-light">
-                                <tr>
-                                    <th>Code</th>
-                                    <th>Description</th>
-                                    <th class="text-center">Qty</th>
-                                    <th class="text-right">Rate (Rp)</th>
-                                    <th class="text-right">Total (Rp)</th>
-                                    <th>Remarks</th>
-                                    @if ($canAddLabor)
-                                        <th style="width:50px"></th>
-                                    @endif
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach ($extraLabors as $wol)
-                                    <tr class="table-warning">
-                                        <td>{{ $wol->labor?->labor_code ?? '—' }}</td>
-                                        <td>{{ $wol->description }}</td>
-                                        <td class="text-center">{{ number_format($wol->qty, 2) }}</td>
-                                        <td class="text-right">{{ $wol->rate ? number_format($wol->rate, 0, ',', '.') : '<span class="text-muted">Fixed</span>' }}</td>
-                                        <td class="text-right"><strong>{{ $wol->total_price ? number_format($wol->total_price, 0, ',', '.') : '—' }}</strong></td>
-                                        <td>{{ $wol->remarks ?? '-' }}</td>
-                                        @if ($canAddLabor)
-                                            <td>
-                                                <form action="{{ route('work_orders.remove_labor', [$workOrder, $wol]) }}"
-                                                    method="POST" class="d-inline"
-                                                    onsubmit="return confirm('Remove this extra labor?')">
-                                                    @csrf @method('DELETE')
-                                                    <button class="btn btn-danger btn-xs"><i class="fas fa-times"></i></button>
-                                                </form>
-                                            </td>
-                                        @endif
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                            @php $totalExtraLabor = $extraLabors->sum('total_price'); @endphp
-                            @if ($totalExtraLabor > 0)
-                                <tfoot>
-                                    <tr class="table-success">
-                                        <td colspan="{{ $canAddLabor ? 4 : 3 }}" class="text-right font-weight-bold">Extra Labor Total:</td>
-                                        <td class="text-right font-weight-bold">{{ number_format($totalExtraLabor, 0, ',', '.') }}</td>
-                                        <td colspan="2"></td>
-                                    </tr>
-                                </tfoot>
-                            @endif
-                        </table>
-                    @else
-                        <p class="text-muted">Tidak ada extra labor.</p>
+                        <p class="text-muted">Belum ada sparepart yang digunakan.</p>
                     @endif
                 </div>
             </div>
@@ -574,139 +644,82 @@
         </div>
     @endif
 
-    {{-- ===== ADD LABOR MODAL ===== --}}
-    @if ($canAddLabor)
-        <div class="modal fade" id="addLaborModal" tabindex="-1" role="dialog">
+    {{-- Reopen Modal --}}
+    @if ($workOrder->status === 'completed')
+        <div class="modal fade" id="reopenModal" tabindex="-1" role="dialog" aria-labelledby="reopenModalLabel" aria-hidden="true">
             <div class="modal-dialog" role="document">
                 <div class="modal-content">
-                    <form action="{{ route('work_orders.add_labor', $workOrder) }}" method="POST">
+                    <form action="{{ route('work_orders.reopen', $workOrder) }}" method="POST">
                         @csrf
                         <div class="modal-header">
-                            <h5 class="modal-title"><i class="fas fa-hard-hat"></i> Add Extra Labor to
-                                {{ $workOrder->wo_number }}</h5>
-                            <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                            <h5 class="modal-title" id="reopenModalLabel">Reopen Work Order</h5>
+                            <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                                <span aria-hidden="true">&times;</span>
+                            </button>
                         </div>
                         <div class="modal-body">
-                            @if (session('error'))
-                                <div class="alert alert-danger">{{ session('error') }}</div>
+                            <p>
+                                The Work Order will go back to <strong>In Progress</strong> so you can edit
+                                panels/items and issue materials via Bon Out. Complete it again when finished.
+                            </p>
+                            @if ($workOrder->activeEstimasi)
+                                <div class="alert alert-warning py-2">
+                                    <i class="fas fa-exclamation-triangle"></i>
+                                    This WO has an approved Estimasi
+                                    ({{ $workOrder->activeEstimasi->estimasi_number }}).
+                                    Added panels/spareparts will use the approved discount rates
+                                    ({{ number_format($workOrder->estimasi_discount_percentage_panel, 2) }}% panel /
+                                    {{ number_format($workOrder->estimasi_discount_percentage_sparepart, 2) }}% sparepart).
+                                </div>
                             @endif
-
-                            <div class="form-group">
-                                <label>Labor <span class="text-danger">*</span></label>
-                                <select name="labor_id" id="laborSelect" class="form-control select2" required>
-                                    <option value="">— Pilih Labor —</option>
-                                    @foreach ($masterLabors as $ml)
-                                        <option value="{{ $ml->id }}"
-                                            data-price="{{ (float) $ml->price }}"
-                                            data-p0300="{{ (float) $ml->price_0_300 }}"
-                                            data-p300500="{{ (float) $ml->price_300_500 }}"
-                                            data-p500800="{{ (float) $ml->price_500_800 }}"
-                                            data-p8002000="{{ (float) $ml->price_800_2000 }}">
-                                            {{ $ml->labor_code }} — {{ $ml->description }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-
-                            <div class="row">
-                                <div class="col-md-4">
-                                    <div class="form-group">
-                                        <label>Qty <span class="text-danger">*</span></label>
-                                        <input type="number" name="qty" id="laborQty" class="form-control"
-                                            value="1" min="0.01" step="0.01" required>
-                                    </div>
+                            @if ($workOrder->proformaInvoice)
+                                <div class="alert alert-warning py-2">
+                                    <i class="fas fa-exclamation-triangle"></i>
+                                    A Proforma Invoice exists — its discount is a fixed amount and will not
+                                    change automatically. Review the proforma after editing.
                                 </div>
-                                <div class="col-md-8">
-                                    <div class="form-group">
-                                        <label>Unit Price (Rp) <span class="text-danger">*</span></label>
-                                        <div class="input-group">
-                                            <div class="input-group-prepend"><span class="input-group-text">Rp</span>
-                                            </div>
-                                            <input type="number" name="rate" id="laborRate" class="form-control"
-                                                value="" min="0" step="1" readonly required>
-                                        </div>
-                                        <small class="text-muted">Auto-filled based on Kisaran Harga Kendaraan.</small>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-group">
-                                <label>Total</label>
-                                <div class="input-group">
-                                    <div class="input-group-prepend"><span class="input-group-text">Rp</span></div>
-                                    <input type="text" id="laborTotal" class="form-control" readonly value="0">
-                                </div>
-                            </div>
-
-                            <div class="form-group">
-                                <label>Remarks</label>
-                                <input type="text" name="remarks" class="form-control" placeholder="Optional notes">
+                            @endif
+                            <div class="form-group mb-0">
+                                <label for="reopen_reason">Reason for Reopening <span class="text-danger">*</span></label>
+                                <textarea name="reopen_reason" id="reopen_reason" class="form-control" rows="3"
+                                    placeholder="e.g. Forgot to add panel: Pintu Depan Kanan" required></textarea>
                             </div>
                         </div>
                         <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
-                            <button type="submit" class="btn btn-success"><i class="fas fa-save"></i> Add Extra Labor</button>
+                            <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+                            <button type="submit" class="btn btn-danger">Reopen Work Order</button>
                         </div>
                     </form>
                 </div>
             </div>
         </div>
-
-        @push('scripts')
-            <script>
-                $(function() {
-                    const $sel = $('#laborSelect');
-                    const $qty = $('#laborQty');
-                    const $rate = $('#laborRate');
-                    const $tot = $('#laborTotal');
-
-                    const tierMap = {
-                        '0_300': 'p0300',
-                        '300_500': 'p300500',
-                        '500_800': 'p500800',
-                        '800_2000': 'p8002000'
-                    };
-                    const priceTier = @json($workOrder->vehicle_price_tier);
-                    const tierKey = tierMap[priceTier] || null;
-
-                    $sel.select2({
-                        theme: 'bootstrap4',
-                        dropdownParent: $('#addLaborModal'),
-                        width: '100%'
-                    });
-
-                    function recalc() {
-                        const q = parseFloat($qty.val()) || 0;
-                        const r = parseFloat($rate.val()) || 0;
-                        $tot.val(Math.round(q * r).toLocaleString('id-ID'));
-                    }
-
-                    function fillPrice() {
-                        const opt = $sel.find(':selected')[0];
-                        if (opt && opt.value) {
-                            let price = 0;
-                            if (tierKey && opt.dataset[tierKey] && parseFloat(opt.dataset[tierKey]) > 0) {
-                                price = parseFloat(opt.dataset[tierKey]);
-                            } else {
-                                price = parseFloat(opt.dataset.price) || 0;
-                            }
-                            $rate.val(price);
-                            recalc();
-                        } else {
-                            $rate.val('');
-                            $tot.val('0');
-                        }
-                    }
-
-                    $sel.on('change', fillPrice);
-                    $qty.add($rate).on('input', recalc);
-
-                    {{-- Re-open modal if there was a validation error --}}
-                    @if (session('error'))
-                        $('#addLaborModal').modal('show');
-                    @endif
-                });
-            </script>
-        @endpush
     @endif
+
+    {{-- Cancellation Reason Modal --}}
+    <div class="modal fade" id="cancelRequestModal" tabindex="-1" role="dialog" aria-labelledby="cancelRequestModalLabel" aria-hidden="true">
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <form action="{{ route('work_orders.cancel', $workOrder) }}" method="POST">
+                    @csrf
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="cancelRequestModalLabel">Request Work Order Cancellation</h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label for="cancellation_reason">Reason for Cancellation <span class="text-danger">*</span></label>
+                            <textarea name="cancellation_reason" id="cancellation_reason" class="form-control" rows="3" required></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+                        <button type="submit" class="btn btn-danger">Submit Cancellation Request</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
 @endsection

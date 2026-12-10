@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Estimasi extends Model
 {
@@ -13,6 +14,12 @@ class Estimasi extends Model
         'subtotal',
         'discount_percentage',
         'discount_amount',
+        'panel_subtotal',
+        'panel_discount_percentage',
+        'panel_discount_amount',
+        'sparepart_subtotal',
+        'sparepart_discount_percentage',
+        'sparepart_discount_amount',
         'total',
         'status',
         'approvals_required',
@@ -23,6 +30,8 @@ class Estimasi extends Model
         'approver2_approved_at',
         'approver2_rejected_at',
         'notes',
+        'approval_document_path',
+        'approval_document_name',
     ];
 
     protected $casts = [
@@ -35,6 +44,46 @@ class Estimasi extends Model
     public function workOrder()
     {
         return $this->belongsTo(WorkOrder::class);
+    }
+
+    /**
+     * Sparepart items manually entered by the Service Advisor for this
+     * Estimasi, to be supplied by Insurance (not tied to internal stock).
+     */
+    public function items(): HasMany
+    {
+        return $this->hasMany(EstimasiItem::class);
+    }
+
+    /**
+     * Snapshot of the Work Order's panel/labor lines at the time this
+     * Estimasi was created. Used for resubmission when Insurance rejects.
+     */
+    public function labors(): HasMany
+    {
+        return $this->hasMany(EstimasiLabor::class);
+    }
+
+    /**
+     * Propagate this Estimasi's discount to its Work Order. Called once the
+     * Estimasi reaches a final state ('approved' or 'no_discount'). A later
+     * Estimasi that is approved will overwrite the Work Order's discount
+     * fields, since pricing follows the newest Estimasi.
+     */
+    public function applyToWorkOrder(): void
+    {
+        $wo = $this->workOrder;
+        if (!$wo) {
+            return;
+        }
+
+        $wo->update([
+            'estimasi_discount_percentage_panel'     => $this->panel_discount_percentage,
+            'estimasi_discount_percentage_sparepart' => $this->sparepart_discount_percentage,
+            'estimasi_discount_amount_panel'         => $this->panel_discount_amount,
+            'estimasi_discount_amount_sparepart'     => $this->sparepart_discount_amount,
+            'active_estimasi_id'                     => $this->id,
+        ]);
     }
 
     public function creator()

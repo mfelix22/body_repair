@@ -9,6 +9,7 @@
 @section('page_title', 'Purchase Orders & Service Orders')
 
 @section('content')
+    @php($canViewPrices = \App\Helpers\PermissionHelper::canViewPrices())
     <div class="row">
         <div class="col-12">
             <div class="card">
@@ -45,23 +46,49 @@
                     <div class="tab-content" id="poTabsContent">
                         {{-- PPB Tab --}}
                         <div class="tab-pane fade show active" id="ppb" role="tabpanel">
-                            <div class="mt-3 mb-2 d-flex align-items-center gap-2">
-                                <input type="text" id="ppb-item-filter" class="form-control form-control-sm"
-                                    placeholder="Filter by item name..." style="max-width:320px">
+                            <div class="mt-3 mb-2 d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between" style="gap: .5rem;">
+                                <div class="d-flex align-items-center flex-wrap" style="gap: .5rem;">
+                                    <input type="text" id="ppb-item-filter" class="form-control form-control-sm"
+                                        placeholder="Filter by item name..." style="max-width:180px">
+                                    <div class="input-group input-group-sm" style="max-width:210px">
+                                        <div class="input-group-prepend">
+                                            <span class="input-group-text">Month</span>
+                                        </div>
+                                        <select id="ppb-month-filter" class="form-control">
+                                            <option value="">All Months</option>
+                                            @for ($i = 11; $i >= 0; $i--)
+                                                @php($month = now()->subMonths($i))
+                                                <option value="{{ $month->format('Y-m') }}">{{ $month->format('M Y') }}</option>
+                                            @endfor
+                                        </select>
+                                    </div>
+                                    <select id="ppb-status-filter" class="form-control form-control-sm" style="max-width:145px">
+                                        <option value="">All Status</option>
+                                        <option value="on_progress">On Progress</option>
+                                        <option value="approved">Approved</option>
+                                        <option value="partial">Partial</option>
+                                        <option value="received">Received</option>
+                                        <option value="completed">Completed</option>
+                                        <option value="closed_shortage">Closed with Shortage</option>
+                                        <option value="cancelled">Cancelled</option>
+                                    </select>
+                                    <button type="button" id="ppb-clear-filters" class="btn btn-sm btn-outline-secondary">
+                                        <i class="fas fa-undo"></i> Clear
+                                    </button>
+                                </div>
                                 <a href="{{ route('purchase_orders.export_excel', ['type' => 'purchase_order']) }}"
-                                   class="btn btn-sm btn-success ml-2">
+                                   class="btn btn-sm btn-success" id="ppb-export">
                                     <i class="fas fa-file-excel"></i> Export Excel
                                 </a>
                             </div>
-                            <div class="table-responsive">
-                                <table id="ppb-table" class="table table-bordered table-striped">
+                            <table id="ppb-table" class="table table-bordered table-striped">
                                     <thead>
                                         <tr>
                                             <th>PO Number</th>
                                             <th>Supplier</th>
                                             <th>Order Date</th>
                                             <th>Items</th>
-                                            @if (\App\Helpers\PermissionHelper::canViewPrices())
+                                            @if ($canViewPrices)
                                                 <th>Total Amount</th>
                                             @endif
                                             <th>Status</th>
@@ -72,18 +99,20 @@
                                     <tbody>
                                         @forelse ($purchaseOrders as $po)
                                             <tr
-                                                data-items="{{ strtolower($po->details->pluck('item.name')->filter()->implode(' ')) }}">
+                                                data-items="{{ strtolower($po->details->pluck('item.name')->filter()->implode(' ')) }}"
+                                                data-month="{{ $po->order_date->format('Y-m') }}"
+                                                data-status="{{ $po->status }}">
                                                 <td><strong>{{ $po->po_number }}</strong></td>
                                                 <td>{{ $po->supplier_name }}</td>
                                                 <td>{{ $po->order_date->format('M d, Y') }}</td>
                                                 <td>{{ $po->details_count }} items</td>
-                                                @if (\App\Helpers\PermissionHelper::canViewPrices())
+                                                @if ($canViewPrices)
                                                     <td><strong>Rp {{ number_format($po->total_amount, 0, ',', '.') }}</strong></td>
                                                 @endif
                                                 <td>
                                                     <span
                                                         class="badge badge-{{ in_array($po->status, ['received', 'completed']) ? 'success' : ($po->status === 'approved' ? 'info' : ($po->status === 'partial' ? 'warning' : ($po->status === 'closed_shortage' ? 'dark' : ($po->status === 'cancelled' ? 'danger' : 'secondary')))) }}">
-                                                        {{ $po->status === 'on_progress' ? 'On Progress' : ($po->status === 'closed_shortage' ? 'Closed with Shortage' : ucfirst($po->status)) }}
+                                                        {{ $po->status === 'on_progress' ? 'On Progress' : ($po->status === 'closed_shortage' ? 'Closed with Shortage' : ucwords(str_replace('_', ' ', $po->status))) }}
                                                     </span>
                                                 </td>
                                                 <td>
@@ -108,34 +137,59 @@
                                             </tr>
                                         @empty
                                             <tr>
-                                                <td colspan="8" class="text-center text-muted">No Purchase Orders found
+                                                <td colspan="{{ $canViewPrices ? 8 : 7 }}" class="text-center text-muted">No Purchase Orders found
                                                 </td>
                                             </tr>
                                         @endforelse
                                     </tbody>
-                                </table>
-                            </div>
+                            </table>
                         </div>
 
                         {{-- PPJ Tab --}}
                         <div class="tab-pane fade" id="ppj" role="tabpanel">
-                            <div class="mt-3 mb-2 d-flex align-items-center gap-2">
-                                <input type="text" id="ppj-item-filter" class="form-control form-control-sm"
-                                    placeholder="Filter by service description..." style="max-width:320px">
+                            <div class="mt-3 mb-2 d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between" style="gap: .5rem;">
+                                <div class="d-flex align-items-center flex-wrap" style="gap: .5rem;">
+                                    <input type="text" id="ppj-item-filter" class="form-control form-control-sm"
+                                        placeholder="Filter by service description..." style="max-width:180px">
+                                    <div class="input-group input-group-sm" style="max-width:210px">
+                                        <div class="input-group-prepend">
+                                            <span class="input-group-text">Month</span>
+                                        </div>
+                                        <select id="ppj-month-filter" class="form-control">
+                                            <option value="">All Months</option>
+                                            @for ($i = 11; $i >= 0; $i--)
+                                                @php($month = now()->subMonths($i))
+                                                <option value="{{ $month->format('Y-m') }}">{{ $month->format('M Y') }}</option>
+                                            @endfor
+                                        </select>
+                                    </div>
+                                    <select id="ppj-status-filter" class="form-control form-control-sm" style="max-width:145px">
+                                        <option value="">All Status</option>
+                                        <option value="on_progress">On Progress</option>
+                                        <option value="approved">Approved</option>
+                                        <option value="partial">Partial</option>
+                                        <option value="received">Received</option>
+                                        <option value="completed">Completed</option>
+                                        <option value="closed_shortage">Closed with Shortage</option>
+                                        <option value="cancelled">Cancelled</option>
+                                    </select>
+                                    <button type="button" id="ppj-clear-filters" class="btn btn-sm btn-outline-secondary">
+                                        <i class="fas fa-undo"></i> Clear
+                                    </button>
+                                </div>
                                 <a href="{{ route('purchase_orders.export_excel', ['type' => 'service_order']) }}"
-                                   class="btn btn-sm btn-success ml-2">
+                                   class="btn btn-sm btn-success" id="ppj-export">
                                     <i class="fas fa-file-excel"></i> Export Excel
                                 </a>
                             </div>
-                            <div class="table-responsive">
-                                <table id="ppj-table" class="table table-bordered table-striped">
+                            <table id="ppj-table" class="table table-bordered table-striped">
                                     <thead>
                                         <tr>
                                             <th>SO Number</th>
                                             <th>Supplier</th>
                                             <th>Order Date</th>
                                             <th>Services</th>
-                                            @if (\App\Helpers\PermissionHelper::canViewPrices())
+                                            @if ($canViewPrices)
                                                 <th>Total Amount</th>
                                             @endif
                                             <th>Status</th>
@@ -146,18 +200,20 @@
                                     <tbody>
                                         @forelse ($serviceOrders as $so)
                                             <tr
-                                                data-items="{{ strtolower($so->details->pluck('service_description')->filter()->implode(' ')) }}">
+                                                data-items="{{ strtolower($so->details->pluck('service_description')->filter()->implode(' ')) }}"
+                                                data-month="{{ $so->order_date->format('Y-m') }}"
+                                                data-status="{{ $so->status }}">
                                                 <td><strong>{{ $so->po_number }}</strong></td>
                                                 <td>{{ $so->supplier_name }}</td>
                                                 <td>{{ $so->order_date->format('M d, Y') }}</td>
                                                 <td>{{ $so->details_count }} services</td>
-                                                @if (\App\Helpers\PermissionHelper::canViewPrices())
+                                                @if ($canViewPrices)
                                                     <td><strong>Rp {{ number_format($so->total_amount, 0, ',', '.') }}</strong></td>
                                                 @endif
                                                 <td>
                                                     <span
                                                         class="badge badge-{{ in_array($so->status, ['received', 'completed']) ? 'success' : ($so->status === 'approved' ? 'info' : ($so->status === 'partial' ? 'warning' : ($so->status === 'closed_shortage' ? 'dark' : ($so->status === 'cancelled' ? 'danger' : 'secondary')))) }}">
-                                                        {{ $so->status === 'on_progress' ? 'On Progress' : ($so->status === 'closed_shortage' ? 'Closed with Shortage' : ucfirst($so->status)) }}
+                                                        {{ $so->status === 'on_progress' ? 'On Progress' : ($so->status === 'closed_shortage' ? 'Closed with Shortage' : ucwords(str_replace('_', ' ', $so->status))) }}
                                                     </span>
                                                 </td>
                                                 <td>
@@ -182,13 +238,12 @@
                                             </tr>
                                         @empty
                                             <tr>
-                                                <td colspan="8" class="text-center text-muted">No Service Orders found
+                                                <td colspan="{{ $canViewPrices ? 8 : 7 }}" class="text-center text-muted">No Service Orders found
                                                 </td>
                                             </tr>
                                         @endforelse
                                     </tbody>
-                                </table>
-                            </div>
+                            </table>
                         </div>
                     </div>
                 </div>
@@ -206,10 +261,11 @@
     <script src="{{ asset('admin/plugins/datatables-buttons/js/buttons.html5.min.js') }}"></script>
     <script src="{{ asset('admin/plugins/datatables-buttons/js/buttons.print.min.js') }}"></script>
     <script>
+        var canViewPrices = @json($canViewPrices);
+
         $(document).ready(function() {
             function makeDtConfig() {
                 return {
-                    autoWidth: false,
                     pageLength: 25,
                     order: [
                         [2, 'desc']
@@ -230,24 +286,64 @@
                         },
                         {
                             orderable: false,
-                            targets: 7
+                            targets: canViewPrices ? 7 : 6
                         }
                     ]
                 };
             }
 
-            // Item filter: match against data-items attribute on each <tr>
+            function updateExportLink(type) {
+                var month = $('#' + type + '-month-filter').val();
+                var status = $('#' + type + '-status-filter').val();
+                var baseUrl = $('#' + type + '-export').attr('href').split('?')[0];
+                var params = {type: type === 'ppb' ? 'purchase_order' : 'service_order'};
+                if (month) params.month = month;
+                if (status) params.status = status;
+                $('#' + type + '-export').attr('href', baseUrl + '?' + $.param(params));
+            }
+
+            $('#ppb-month-filter, #ppb-status-filter').on('change', function() {
+                updateExportLink('ppb');
+                ppbTable.draw();
+            });
+
+            $('#ppj-month-filter, #ppj-status-filter').on('change', function() {
+                updateExportLink('ppj');
+                if (ppjTable) ppjTable.draw();
+            });
+
+            updateExportLink('ppb');
+            updateExportLink('ppj');
+
+            // Item, month, and status filter: match against data-* attributes on each <tr>
             // Use settings.aoData[dataIndex].nTr to get the correct row node regardless of pagination
             $.fn.dataTable.ext.search.push(function(settings, data, dataIndex) {
                 var tableId = settings.nTable.id;
-                var input = tableId === 'ppb-table' ?
-                    $('#ppb-item-filter').val() :
-                    ($('#ppj-item-filter').val() || '');
-                if (!input) return true;
                 var rowNode = settings.aoData[dataIndex].nTr;
                 if (!rowNode) return true;
-                var items = ($(rowNode).data('items') || '').toLowerCase();
-                return items.indexOf(input.toLowerCase()) !== -1;
+
+                // Item filter
+                var itemInput = tableId === 'ppb-table' ?
+                    $('#ppb-item-filter').val() :
+                    ($('#ppj-item-filter').val() || '');
+                if (itemInput) {
+                    var items = ($(rowNode).data('items') || '').toLowerCase();
+                    if (items.indexOf(itemInput.toLowerCase()) === -1) return false;
+                }
+
+                // Month filter
+                var monthInput = tableId === 'ppb-table' ?
+                    $('#ppb-month-filter').val() :
+                    $('#ppj-month-filter').val();
+                if (monthInput && $(rowNode).data('month') !== monthInput) return false;
+
+                // Status filter
+                var statusInput = tableId === 'ppb-table' ?
+                    $('#ppb-status-filter').val() :
+                    $('#ppj-status-filter').val();
+                if (statusInput && $(rowNode).data('status') !== statusInput) return false;
+
+                return true;
             });
 
             // Init PPB table immediately (it's visible on load)
@@ -264,6 +360,19 @@
                 $('#ppj-item-filter').on('keyup', function() {
                     ppjTable.draw();
                 });
+            });
+
+            // Clear filter buttons
+            $('#ppb-clear-filters').on('click', function() {
+                $('#ppb-item-filter, #ppb-month-filter, #ppb-status-filter').val('');
+                updateExportLink('ppb');
+                ppbTable.draw();
+            });
+
+            $('#ppj-clear-filters').on('click', function() {
+                $('#ppj-item-filter, #ppj-month-filter, #ppj-status-filter').val('');
+                updateExportLink('ppj');
+                if (ppjTable) ppjTable.draw();
             });
         });
     </script>

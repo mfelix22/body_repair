@@ -11,24 +11,94 @@
                     <h3 class="card-title">Work Orders</h3>
                     <div class="card-tools">
                         @if (\App\Helpers\PermissionHelper::canCreate('work_orders'))
-                            <a href="{{ route('work_orders.create') }}" class="btn btn-primary btn-sm">
+                            <a href="{{ route('work_orders.create') }}" class="btn btn-primary btn-sm mr-1">
                                 <i class="fas fa-plus"></i> Create Work Order
                             </a>
                         @endif
+                        <a href="{{ route('work_orders.export_excel', request()->only(['month', 'year', 'status'])) }}"
+                            class="btn btn-tool d-inline-flex align-items-center text-success">
+                            <i class="fas fa-file-excel mr-1"></i>Export Excel
+                        </a>
+                        <button type="button" class="btn btn-tool d-inline-flex align-items-center" data-toggle="collapse" data-target="#filterCollapse">
+                            <i class="fas fa-filter mr-1"></i>Filter
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Filter Form -->
+                <div id="filterCollapse"
+                    class="collapse {{ $month || $year || $status ? 'show' : '' }}">
+                    <div class="card-body border-bottom">
+                        <form method="GET" action="{{ route('work_orders.index') }}">
+                            <div class="row">
+                                <div class="col-md-4">
+                                    <div class="form-group">
+                                        <label>Month</label>
+                                        <select name="month" class="form-control">
+                                            <option value="">All Months</option>
+                                            @for ($m = 1; $m <= 12; $m++)
+                                                <option value="{{ $m }}" {{ (int) $month === $m ? 'selected' : '' }}>
+                                                    {{ DateTime::createFromFormat('!m', $m)->format('F') }}
+                                                </option>
+                                            @endfor
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="form-group">
+                                        <label>Year</label>
+                                        <select name="year" class="form-control">
+                                            <option value="">All Years</option>
+                                            @foreach ($allYears as $y)
+                                                <option value="{{ $y }}" {{ (int) $year === (int) $y ? 'selected' : '' }}>
+                                                    {{ $y }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="form-group">
+                                        <label>Status</label>
+                                        <select name="status" class="form-control">
+                                            <option value="">All Statuses</option>
+                                            @foreach ($statuses as $value => $label)
+                                                <option value="{{ $value }}" {{ $status === $value ? 'selected' : '' }}>
+                                                    {{ $label }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="row">
+                                <div class="col-md-12">
+                                    <button type="submit" class="btn btn-primary btn-sm">
+                                        <i class="fas fa-search mr-1"></i>Search
+                                    </button>
+                                    @if ($month || $year || $status)
+                                        <a href="{{ route('work_orders.index') }}" class="btn btn-secondary btn-sm ml-1">
+                                            <i class="fas fa-times mr-1"></i>Clear
+                                        </a>
+                                        <span class="ml-2 text-muted small">{{ $wos->count() }} result(s)</span>
+                                    @endif
+                                </div>
+                            </div>
+                        </form>
                     </div>
                 </div>
 
                 <div class="card-body">
 
-                    <table class="table table-bordered table-striped">
+                    <table id="work-orders-table" class="table table-bordered table-striped">
                         <thead>
                             <tr>
                                 <th>WO Number</th>
                                 <th>Customer</th>
                                 <th>Nomor Polisi</th>
                                 <th>Work Date</th>
-                                <th>Items</th>
-                                <th>Labor</th>
+                                <th>Sparepart</th>
+                                <th>Panel</th>
                                 <th>Total</th>
                                 <th>Status</th>
                                 <th>Actions</th>
@@ -83,3 +153,19 @@
         </div>
     </div>
 @endsection
+
+@push('scripts')
+    <script>
+        $(function() {
+            $('#work-orders-table').DataTable({
+                responsive: true,
+                pageLength: 25,
+                order: [[0, 'desc']],
+                language: {
+                    search: "_INPUT_",
+                    searchPlaceholder: "Search work orders..."
+                }
+            });
+        });
+    </script>
+@endpush
