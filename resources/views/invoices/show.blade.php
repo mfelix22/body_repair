@@ -429,6 +429,22 @@
                                             <th>Revenue (Before Discount):</th>
                                             <td>Rp {{ number_format($revenue, 0, ',', '.') }}</td>
                                         </tr>
+                                        @if ((float) ($invoice->materai ?? 0) > 0)
+                                            <tr>
+                                                <th class="pl-4 font-weight-normal text-muted">
+                                                    &nbsp;&nbsp;Subtotal:</th>
+                                                <td class="text-muted">Rp
+                                                    {{ number_format((float) ($invoice->subtotal ?? 0), 0, ',', '.') }}
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <th class="pl-4 font-weight-normal text-muted">
+                                                    &nbsp;&nbsp;Materai:</th>
+                                                <td class="text-muted">Rp
+                                                    {{ number_format((float) $invoice->materai, 0, ',', '.') }}
+                                                </td>
+                                            </tr>
+                                        @endif
                                         <tr class="{{ $grossProfit >= 0 ? 'table-success' : 'table-danger' }}">
                                             <th>Gross Profit:</th>
                                             <td>
