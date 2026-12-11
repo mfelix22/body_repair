@@ -509,8 +509,8 @@
             <td class="text-right">Rp {{ number_format($cogmMaterial, 2, ',', '.') }}</td>
         </tr>
         <tr class="total-row">
-            <td class="label-col">Total COGS</td>
-            <td class="text-right">Rp {{ number_format($totalCogs, 0, ',', '.') }}</td>
+            <td class="label-col">Total Discount</td>
+            <td class="text-right">Rp {{ number_format($discount, 0, ',', '.') }}</td>
         </tr>
         <tr>
             <td class="label-col">Revenue (Before Discount)</td>

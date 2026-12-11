@@ -422,8 +422,8 @@
                                             <td>Rp {{ number_format($materialCogs, 2, ',', '.') }}</td>
                                         </tr>
                                         <tr class="table-warning">
-                                            <th><strong>Total COGS:</strong></th>
-                                            <td><strong>Rp {{ number_format($totalCogs, 0, ',', '.') }}</strong></td>
+                                            <th><strong>Total Discount:</strong></th>
+                                            <td><strong>Rp {{ number_format($discount, 0, ',', '.') }}</strong></td>
                                         </tr>
                                         <tr>
                                             <th>Revenue (Before Discount):</th>
