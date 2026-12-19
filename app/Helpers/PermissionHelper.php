@@ -111,9 +111,9 @@ class PermissionHelper
             if (isset($permissions[$resource][$role])) {
                 $rolePermission = $permissions[$resource][$role];
 
-                // Business rule: finance may print estimasis even though their
-                // access is read-only (they need it for billing verification).
-                if ($resource === 'estimasis' && $role === 'finance') {
+                // Business rule: finance may print estimasis and work orders even
+                // though their access is read-only (they need it for billing verification).
+                if (in_array($resource, ['estimasis', 'work_orders']) && $role === 'finance') {
                     return true;
                 }
 
