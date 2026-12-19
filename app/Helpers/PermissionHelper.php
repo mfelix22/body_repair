@@ -110,6 +110,13 @@ class PermissionHelper
         foreach ($user->roleList() as $role) {
             if (isset($permissions[$resource][$role])) {
                 $rolePermission = $permissions[$resource][$role];
+
+                // Business rule: finance may print estimasis even though their
+                // access is read-only (they need it for billing verification).
+                if ($resource === 'estimasis' && $role === 'finance') {
+                    return true;
+                }
+
                 if (in_array($rolePermission, ['crud', 'adjust'])) {
                     return true;
                 }
