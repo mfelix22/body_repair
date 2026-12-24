@@ -17,12 +17,17 @@ class PurchaseOrderInvoice extends Model
         'due_date',
         'total_amount',
         'status',
+        'is_prepayment',
+        'invoice_type',
+        'pembayaran',
+        'bank_account',
         'notes',
         'recorded_by',
         'recorded_at',
     ];
 
     protected $casts = [
+        'is_prepayment' => 'boolean',
         'invoice_date' => 'date',
         'due_date' => 'date',
         'total_amount' => 'decimal:2',

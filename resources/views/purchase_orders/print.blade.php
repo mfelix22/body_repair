@@ -362,7 +362,7 @@
     </div>
 
     <!-- TITLE -->
-    <div class="title">PURCHASE ORDER</div>
+    <div class="title">{{ $purchaseOrder->po_type === 'service_order' ? 'SERVICE ORDER' : 'PURCHASE ORDER' }}</div>
     <div class="po-number">No : {{ $purchaseOrder->po_number }}</div>
 
     <!-- SUPPLIER SECTION -->
@@ -386,61 +386,52 @@
         </tr>
     </table>
 
-    <p style="font-size:11px; margin:4px 0 6px 0;">Bersama ini kami melakukan pemesanan barang sebagai berikut:</p>
+    <p style="font-size:11px; margin:4px 0 6px 0;">Bersama ini kami melakukan pemesanan {{ $purchaseOrder->po_type === 'service_order' ? 'jasa' : 'barang' }} sebagai berikut:</p>
 
     <!-- ITEMS TABLE -->
     <table class="items-table">
         <thead>
             <tr>
-                <th class="num-col">&nbsp;</th>
-                <th class="desc-col">Description</th>
-                <th class="qty-col">Qty</th>
-                <th class="unit-col">Unit</th>
-                <th class="price-col">Price/Unit</th>
-                <th class="price-num-col"></th>
-                <th class="total-col">Total Price</th>
-                <th class="total-num-col"></th>
-                <th class="rem-col">Remarks</th>
+                <th style="width:40%">Description</th>
+                <th style="width:8%">Qty</th>
+                <th style="width:9%">Unit</th>
+                <th style="width:15%">{{ $purchaseOrder->po_type === 'service_order' ? 'Price' : 'Price/Unit' }}</th>
+                <th style="width:16%">Total Price</th>
+                <th style="width:12%">Remarks</th>
             </tr>
         </thead>
         <tbody>
-            @foreach ($purchaseOrder->details as $index => $detail)
+            @foreach ($purchaseOrder->details as $detail)
                 <tr>
-                    <td class="num-col red bold">{{ $index + 1 }}.</td>
-                    <td class="desc-col red">
+                    <td>
                         @if ($purchaseOrder->po_type === 'service_order')
                             {{ $detail->service_description }}
                         @else
                             {{ $detail->item->name ?? 'N/A' }}
                         @endif
                     </td>
-                    <td class="qty-col red">{{ number_format($detail->quantity, 0) }}</td>
-                    <td class="unit-col red">
+                    <td class="center">{{ number_format($detail->quantity, 0) }}</td>
+                    <td class="center">
                         @if ($purchaseOrder->po_type === 'service_order')
                             -
                         @else
                             {{ $detail->uom->code ?? 'N/A' }}
                         @endif
                     </td>
-                    <td class="price-col red">Rp.</td>
-                    <td class="price-num-col red">{{ number_format($detail->unit_price, 2, ',', '.') }}</td>
-                    <td class="total-col red">Rp.</td>
-                    <td class="total-num-col red">{{ number_format($detail->total_price, 2, ',', '.') }}</td>
-                    <td class="rem-col">{{ $detail->remarks ?? '' }}</td>
+                    <td class="right">Rp {{ number_format($detail->unit_price, 2, ',', '.') }}</td>
+                    <td class="right">Rp {{ number_format($detail->total_price, 2, ',', '.') }}</td>
+                    <td>{{ $detail->remarks ?? '' }}</td>
                 </tr>
             @endforeach
-            @if ($purchaseOrder->details->count() < 4)
-                @for ($i = $purchaseOrder->details->count(); $i < 4; $i++)
+            @if ($purchaseOrder->details->count() < 7)
+                @for ($i = $purchaseOrder->details->count(); $i < 7; $i++)
                     <tr>
-                        <td class="num-col">&nbsp;</td>
-                        <td class="desc-col">&nbsp;</td>
-                        <td class="qty-col">&nbsp;</td>
-                        <td class="unit-col">&nbsp;</td>
-                        <td class="price-col">&nbsp;</td>
-                        <td class="price-num-col">&nbsp;</td>
-                        <td class="total-col">&nbsp;</td>
-                        <td class="total-num-col">&nbsp;</td>
-                        <td class="rem-col">&nbsp;</td>
+                        <td>&nbsp;</td>
+                        <td>&nbsp;</td>
+                        <td>&nbsp;</td>
+                        <td>&nbsp;</td>
+                        <td>&nbsp;</td>
+                        <td>&nbsp;</td>
                     </tr>
                 @endfor
             @endif
@@ -550,8 +541,7 @@
         </tr>
         <tr>
             <td class="payment-left">
-                <strong class="red">Bank :</strong>
-                <span class="red">{{ $purchaseOrder->bank_account ?? '' }}</span>
+                &nbsp;
             </td>
             <td class="payment-right">
                 @if ($purchaseOrder->po_type === 'service_order')
@@ -563,35 +553,12 @@
             </td>
         </tr>
         <tr>
-            <td class="payment-left">
-                <strong>Jatuh Tempo :</strong>
-                @if ($purchaseOrder->jatuh_tempo)
-                    {{ $purchaseOrder->jatuh_tempo }}
-                @endif
-            </td>
-            <td class="payment-right">&nbsp;</td>
-        </tr>
-        <tr>
             <td colspan="2" style="padding:6px 8px; font-size:10px; border:1px solid #000; background:#f9f9f9;">
                 <strong>Mohon tidak memberikan hadiah / imbalan jasa berupa apapun.</strong><br>
                 Segala bentuk permintaan hadiah / imbalan jasa yang dilakukan oleh karyawan kami,<br>
                 harap dilaporkan kepada Direksi PT. Hartono Raya Motor melalui email suggestion@hartonomotor.com
             </td>
         </tr>
-        @if ($purchaseOrder->payment_terms)
-            <tr>
-                <td colspan="2" style="padding:6px 8px;">
-                    <strong>Syarat Pembayaran :</strong><br>
-                    <ul style="margin:4px 0 0 0; padding-left:18px; line-height:1.6;">
-                        @foreach (explode("\n", trim($purchaseOrder->payment_terms)) as $term)
-                            @if (trim($term))
-                                <li>{{ trim($term) }}</li>
-                            @endif
-                        @endforeach
-                    </ul>
-                </td>
-            </tr>
-        @endif
         <tr>
             <td colspan="2" style="padding:6px;">&nbsp;</td>
         </tr>
@@ -604,9 +571,7 @@
                 <strong>Prepared by</strong>
             </td>
             <td class="sig-mid">&nbsp;</td>
-            <td class="sig-right">
-                <strong>Approved by</strong>
-            </td>
+            <td style="width:35%; border:none;">&nbsp;</td>
         </tr>
         <tr>
             <td style="height:55px; width:35%; border:none;">
@@ -619,15 +584,7 @@
                 @endif
             </td>
             <td style="width:30%; border:none;">&nbsp;</td>
-            <td style="height:55px; width:35%; border:none; text-align:right;">
-                @if ($purchaseOrder->approver && $purchaseOrder->approver->signature_path)
-                    @php $sigPath = Storage::disk('public')->path($purchaseOrder->approver->signature_path); @endphp
-                    @if (file_exists($sigPath))
-                        <img src="data:{{ mime_content_type($sigPath) }};base64,{{ base64_encode(file_get_contents($sigPath)) }}"
-                            class="signature-image">
-                    @endif
-                @endif
-            </td>
+            <td style="height:55px; width:35%; border:none; text-align:right;">&nbsp;</td>
         </tr>
     </table>
 
@@ -635,12 +592,11 @@
     <table class="footer-table">
         <tr>
             <td style="width:35%; text-align:left;">
-                <span class="underline bold">{{ $purchaseOrder->creator->name ?? 'Purchasing' }}</span>
+                <span class="underline bold">{{ $purchaseOrder->creator->name ?? 'Purchasing' }}</span><br>
+                <span>Purchasing</span>
             </td>
             <td style="width:30%;">&nbsp;</td>
-            <td style="width:35%; text-align:right;">
-                <span class="underline bold">{{ $purchaseOrder->approver->name ?? 'Director' }}</span>
-            </td>
+            <td style="width:35%; text-align:right;">&nbsp;</td>
         </tr>
     </table>
 

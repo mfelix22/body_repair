@@ -427,107 +427,74 @@
         </tr>
     </table>
 
-    @if ($baseLabors->isNotEmpty())
-        <div class="section-label">Labor yang Dikerjakan</div>
-        <table class="items-table">
-            <thead>
-                <tr>
-                    <th style="width:12%">Labor Code</th>
-                    <th style="width:38%">Labor</th>
-                    <th style="width:8%" class="text-center">Qty</th>
-                    <th style="width:18%">Rate</th>
-                    <th style="width:10%">Discount</th>
-                    <th style="width:14%">Total</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach ($baseLabors as $labor)
-                    <tr>
-                        <td>{{ $labor->labor?->labor_code ?? '-' }}</td>
-                        <td>{{ $labor->description }}</td>
-                        <td class="text-center">{{ number_format($labor->qty, 0) }}</td>
-                        <td class="text-right">Rp {{ number_format($labor->rate ?? 0, 0, ',', '.') }}</td>
-                        <td class="text-center">
-                            @if ($panelDiscountPercentage > 0)
-                                {{ number_format($panelDiscountPercentage, 0) }}%
-                            @else
-                                -
-                            @endif
-                        </td>
-                        <td class="text-right">Rp {{ number_format($labor->total_price ?? 0, 0, ',', '.') }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    @endif
+@php
+        // Rev.xlsx "Estimasi": one merged table — labor and sparepart rows together.
+        // Line totals are net of discount (discount only applies once approved).
+        $effPanelPct = $estimasi->status === 'approved' ? $panelDiscountPercentage : 0;
+        $effSparePct = $estimasi->status === 'approved' ? $sparepartDiscountPercentage : 0;
 
-    @if ($extraLabors->isNotEmpty())
-        <div class="section-label">Extra Labor</div>
-        <table class="items-table">
-            <thead>
+        $mergedRows = [];
+        $netLaborTotal = 0.0;
+        foreach (array_merge([$basePanels, $baseLabors, $extraLabors]) as $group) {
+            foreach ($group as $labor) {
+                $gross = (float) ($labor->total_price ?? 0);
+                $net = round($gross * (1 - $effPanelPct / 100), 2);
+                $netLaborTotal += $net;
+                $mergedRows[] = [
+                    'code'     => $labor->labor?->labor_code ?? 'LAB',
+                    'desc'     => $labor->description,
+                    'qty'      => $labor->qty,
+                    'price'    => (float) ($labor->rate ?? 0),
+                    'disc_pct' => $effPanelPct,
+                    'total'    => $net,
+                ];
+            }
+        }
+        $netSparepartTotal = 0.0;
+        foreach ($sparepartItems as $spItem) {
+            $gross = (float) $spItem->total_price;
+            $net = round($gross * (1 - $effSparePct / 100), 2);
+            $netSparepartTotal += $net;
+            $mergedRows[] = [
+                'code'     => $spItem->item?->code ?? '-',
+                'desc'     => $spItem->description . ($spItem->is_supply ? ' (Supply Asuransi)' : ''),
+                'qty'      => $spItem->quantity,
+                'price'    => (float) $spItem->unit_price,
+                'disc_pct' => $effSparePct,
+                'total'    => $net,
+            ];
+        }
+    @endphp
+    <table class="items-table">
+        <thead>
+            <tr>
+                <th style="width:12%">Code</th>
+                <th style="width:38%">Description</th>
+                <th style="width:8%" class="text-center">Qty</th>
+                <th style="width:16%">Price</th>
+                <th style="width:10%" class="text-center">Discount</th>
+                <th style="width:16%">Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach ($mergedRows as $row)
                 <tr>
-                    <th style="width:12%">Labor Code</th>
-                    <th style="width:38%">Extra Labor</th>
-                    <th style="width:8%" class="text-center">Qty</th>
-                    <th style="width:18%">Rate</th>
-                    <th style="width:10%">Discount</th>
-                    <th style="width:14%">Total</th>
+                    <td>{{ $row['code'] }}</td>
+                    <td>{{ $row['desc'] }}</td>
+                    <td class="text-center">{{ number_format($row['qty'], 0) }}</td>
+                    <td class="text-right">Rp {{ number_format($row['price'], 0, ',', '.') }}</td>
+                    <td class="text-center">
+                        @if ($row['disc_pct'] > 0)
+                            {{ number_format($row['disc_pct'], 0) }}%
+                        @else
+                            -
+                        @endif
+                    </td>
+                    <td class="text-right">Rp {{ number_format($row['total'], 0, ',', '.') }}</td>
                 </tr>
-            </thead>
-            <tbody>
-                @foreach ($extraLabors as $labor)
-                    <tr>
-                        <td>{{ $labor->labor?->labor_code ?? 'LAB' }}</td>
-                        <td>{{ $labor->description }}</td>
-                        <td class="text-center">{{ number_format($labor->qty, 0) }}</td>
-                        <td class="text-right">Rp {{ number_format($labor->rate ?? 0, 0, ',', '.') }}</td>
-                        <td class="text-center">
-                            @if ($panelDiscountPercentage > 0)
-                                {{ number_format($panelDiscountPercentage, 0) }}%
-                            @else
-                                -
-                            @endif
-                        </td>
-                        <td class="text-right">Rp {{ number_format($labor->total_price ?? 0, 0, ',', '.') }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    @endif
-
-    @if ($sparepartItems->isNotEmpty())
-        <div class="section-label">Sparepart Dibutuhkan (untuk disediakan oleh Asuransi)</div>
-        <table class="items-table">
-            <thead>
-                <tr>
-                    <th style="width:38%">Sparepart</th>
-                    <th style="width:8%" class="text-center">Qty</th>
-                    <th style="width:16%">Harga Satuan</th>
-                    <th style="width:10%" class="text-center">Discount</th>
-                    <th style="width:18%">Jumlah</th>
-                    <th style="width:10%">Sumber</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach ($sparepartItems as $spItem)
-                    <tr>
-                        <td>{{ $spItem->description }}</td>
-                        <td class="text-center">{{ number_format($spItem->quantity, 0) }}</td>
-                        <td class="text-right">Rp {{ number_format($spItem->unit_price, 0, ',', '.') }}</td>
-                        <td class="text-center">
-                            @if ($sparepartDiscountPercentage > 0)
-                                {{ number_format($sparepartDiscountPercentage, 0) }}%
-                            @else
-                                -
-                            @endif
-                        </td>
-                        <td class="text-right">Rp {{ number_format($spItem->total_price, 0, ',', '.') }}</td>
-                        <td class="text-center">{{ $spItem->is_supply ? 'Supply Asuransi' : 'Stock Sendiri' }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    @endif
+            @endforeach
+        </tbody>
+    </table>
 
     @if ($estimasi->notes)
         <div style="margin-top:10px; font-size:11px; line-height:1.5;">
@@ -541,51 +508,38 @@
         <tr>
             <td style="width:100%;">
                 <table class="totals-table" style="margin-left:auto;">
-                    @if ($laborTotal > 0)
-                        <tr>
-                            <td style="width:45%"><strong>Total Labor</strong></td>
-                            <td class="text-right">Rp {{ number_format($laborTotal, 0, ',', '.') }}</td>
-                        </tr>
-                    @endif
-                    @if ($extraLaborTotal > 0)
-                        <tr>
-                            <td><strong>Total Extra Labor</strong></td>
-                            <td class="text-right">Rp {{ number_format($extraLaborTotal, 0, ',', '.') }}</td>
-                        </tr>
-                    @endif
-                    @if ($sparepartTotal > 0)
-                        <tr>
-                            <td><strong>Total Sparepart</strong></td>
-                            <td class="text-right">Rp {{ number_format($sparepartTotal, 0, ',', '.') }}</td>
-                        </tr>
-                    @endif
+                    @php
+                        // Rev.xlsx "Estimasi": Material : Labor = 80 : 20 of the NET labor
+                        // (line discounts are already deducted in the table rows above).
+                        $totalMaterial = round($netLaborTotal * 0.8, 0);
+                        $totalLaborRow = $netLaborTotal - $totalMaterial;
+                        // Stamp duty (materai) applies automatically above Rp 5,000,000.
+                        $netBeforeStamp = $totalMaterial + $totalLaborRow + $netSparepartTotal;
+                        $stampAmount = $netBeforeStamp > 5000000 ? 10000 : 0;
+                    @endphp
                     <tr>
-                        <td><strong>Subtotal</strong></td>
-                        <td class="text-right">Rp {{ number_format($subtotal, 0, ',', '.') }}</td>
+                        <td style="width:45%"><strong>Material</strong></td>
+                        <td class="text-right">Rp {{ number_format($totalMaterial, 0, ',', '.') }}</td>
                     </tr>
-                    @if ($panelDiscountAmount > 0)
-                        <tr>
-                            <td>
-                                <strong>Discount Panel</strong>
-                                <small class="text-muted">({{ number_format($panelDiscountPercentage, 2) }}%)</small>
-                            </td>
-                            <td class="text-right" style="color:#c00;">
-                                — Rp {{ number_format($panelDiscountAmount, 0, ',', '.') }}</td>
-                        </tr>
-                    @endif
-                    @if ($sparepartDiscountAmount > 0)
-                        <tr>
-                            <td>
-                                <strong>Discount Sparepart</strong>
-                                <small class="text-muted">({{ number_format($sparepartDiscountPercentage, 2) }}%)</small>
-                            </td>
-                            <td class="text-right" style="color:#c00;">
-                                — Rp {{ number_format($sparepartDiscountAmount, 0, ',', '.') }}</td>
-                        </tr>
-                    @endif
+                    <tr>
+                        <td><strong>Labor</strong></td>
+                        <td class="text-right">Rp {{ number_format($totalLaborRow, 0, ',', '.') }}</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Sparepart</strong></td>
+                        <td class="text-right">Rp {{ number_format($netSparepartTotal, 0, ',', '.') }}</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Stamp</strong></td>
+                        <td class="text-right">
+                            @if ($stampAmount > 0)
+                                Rp {{ number_format($stampAmount, 0, ',', '.') }}
+                            @endif
+                        </td>
+                    </tr>
                     <tr class="grand-total">
                         <td><strong>Grand Total</strong></td>
-                        <td class="text-right"><strong>Rp {{ number_format($grandTotal, 0, ',', '.') }}</strong></td>
+                        <td class="text-right"><strong>Rp {{ number_format($netBeforeStamp + $stampAmount, 0, ',', '.') }}</strong></td>
                     </tr>
                 </table>
             </td>
@@ -595,10 +549,11 @@
     {{-- ===== KETERANGAN ===== --}}
     <div class="keterangan">
         <p><strong>Keterangan :</strong></p>
-        <p>1. Dokumen ini adalah Estimasi biaya perbaikan dan <span class="highlight">bukan merupakan Invoice /
-                Tagihan resmi</span>. Nilai final dapat berubah menyesuaikan kondisi kendaraan pada saat pengerjaan.</p>
-        <p>2. Estimasi ini dapat digunakan sebagai dasar pengajuan klaim ke pihak Asuransi.</p>
-        <p>3. Estimasi berlaku 14 (empat belas) hari kalender sejak tanggal diterbitkan.</p>
+        <p>1. Terdapat biaya lain-lain (materai) untuk transaksi diatas Rp. 5.000.000.</p>
+        <p>2. Dokumen ini adalah Estimasi biaya perbaikan dan <span class="highlight">bukan merupakan Invoice /
+                Tagihan resmi</span>. Nilai dapat berubah menyesuaikan kondisi kendaraan pada saat pengerjaan.</p>
+        <p>3. Estimasi ini dapat digunakan sebagai dasar pengajuan klaim ke pihak Asuransi.</p>
+        <p>4. Estimasi berlaku 14 (empat belas) hari kalendar sejak tanggal diterbitkan.</p>
     </div>
 
     {{-- ===== SIGNATURE + COMPANY FOOTER ===== --}}

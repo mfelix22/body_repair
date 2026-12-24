@@ -33,6 +33,15 @@
                         $hasBillableLines = $purchaseOrder->details->contains(
                             fn($detail) => $detail->getRemainingBillableQuantity() > 0,
                         );
+                        $isPrepaymentMode = $purchaseOrder->status === 'approved';
+                        $hasPrepaymentBillableLines = $purchaseOrder->details->contains(
+                            fn($detail) => $detail->getRemainingPrepaymentQuantity() > 0,
+                        );
+                        $payableTotal = $purchaseOrder->getPayableTotal();
+                        $billedTotal = $purchaseOrder->getBilledTotal();
+                        $remainingPayable = $purchaseOrder->getRemainingPayable();
+                        $ppnFactor = $purchaseOrder->include_ppn && $purchaseOrder->po_type === 'purchase_order' ? 1.11 : 1;
+                        $defaultInvoiceType = $billedTotal > 0 ? 'pelunasan' : ($isPrepaymentMode ? 'dp' : 'full');
                     @endphp
                     <div class="card-tools">
                         @if ($purchaseOrder->status === 'on_progress' && \App\Helpers\PermissionHelper::canPrint('purchase_orders'))
@@ -56,6 +65,21 @@
                                     {{ $purchaseOrder->printed_at->format('d M Y') }}
                                 </span>
                             @endif
+                        @endif
+                        @php
+                            $invoiceCount = $purchaseOrder->purchaseInvoices->count();
+                            $isNotaClosedSo = $purchaseOrder->po_type === 'service_order' &&
+                                $purchaseOrder->status === 'completed' &&
+                                $purchaseOrder->nomor_nota;
+                        @endphp
+                        @if (($invoiceCount === 1 || ($invoiceCount === 0 && $isNotaClosedSo)) &&
+                                \App\Helpers\PermissionHelper::canViewPrices())
+                            <a href="{{ $invoiceCount === 1
+                                ? route('purchase_orders.print_invoice_bpp', [$purchaseOrder, $purchaseOrder->purchaseInvoices->first()])
+                                : route('purchase_orders.print_bpp', $purchaseOrder) }}"
+                                class="btn btn-primary btn-sm" target="_blank">
+                                <i class="fas fa-money-check-alt"></i> Print BPP
+                            </a>
                         @endif
                         @if (
                             $purchaseOrder->status === 'on_progress' &&
@@ -186,19 +210,13 @@
                                 </button>
                             @endif
                         @endif
-                        @if (in_array($purchaseOrder->status, ['partial', 'received']) &&
-                                $hasBillableLines &&
-                                auth()->user()->hasAnyRole(['purchasing', 'admin', 'super_admin']))
+                        @if (auth()->user()->hasAnyRole(['purchasing', 'admin', 'super_admin']) &&
+                                ((in_array($purchaseOrder->status, ['partial', 'received', 'closed_shortage']) && $remainingPayable > 0) ||
+                                    ($isPrepaymentMode && $remainingPayable > 0)))
                             <button type="button" class="btn btn-primary btn-sm" data-toggle="modal"
                                 data-target="#recordInvoiceModal">
-                                <i class="fas fa-file-invoice"></i> Record Invoice
-                            </button>
-                        @elseif (in_array($purchaseOrder->status, ['closed_shortage']) &&
-                                $hasBillableLines &&
-                                auth()->user()->hasAnyRole(['purchasing', 'admin', 'super_admin']))
-                            <button type="button" class="btn btn-primary btn-sm" data-toggle="modal"
-                                data-target="#recordInvoiceModal">
-                                <i class="fas fa-file-invoice"></i> Record Invoice
+                                <i class="fas fa-file-invoice"></i>
+                                {{ $isPrepaymentMode ? 'Record Proforma Invoice' : 'Record Invoice' }}
                             </button>
                         @endif
                         @if (in_array($purchaseOrder->status, ['partial', 'received', 'closed_shortage']) &&
@@ -212,6 +230,11 @@
                                     <i class="fas fa-check-double"></i> Complete PO
                                 </button>
                             </form>
+                            @if ($remainingPayable <= 0.01)
+                                <span class="badge badge-info" title="All invoices already cover the full PO amount">
+                                    <i class="fas fa-info-circle"></i> Fully billed — press Complete PO
+                                </span>
+                            @endif
                         @endif <span class="badge badge-{{ $statusColor }}">
                             {{ $statusLabel }}
                         </span>
@@ -365,7 +388,12 @@
                                 <div class="card card-info card-outline">
                                     <div class="card-header py-2">
                                         <h6 class="card-title mb-0"><i class="fas fa-file-invoice mr-1"></i> Supplier
-                                            Invoices</h6>
+                                            Invoices
+                                            <span class="ml-3 text-muted font-weight-normal">
+                                                Billed: Rp {{ number_format($billedTotal, 0, ',', '.') }} of
+                                                Rp {{ number_format($payableTotal, 0, ',', '.') }}
+                                                ({{ $payableTotal > 0 ? round($billedTotal / $payableTotal * 100, 1) : 0 }}%, before PPN)
+                                            </span></h6>
                                     </div>
                                     <div class="card-body py-2">
                                         @foreach ($purchaseOrder->purchaseInvoices as $invoice)
@@ -375,7 +403,17 @@
                                                         <table class="table table-sm table-borderless mb-0">
                                                             <tr>
                                                                 <th style="width:150px;">Invoice Number:</th>
-                                                                <td><strong>{{ $invoice->invoice_number }}</strong></td>
+                                                                <td><strong>{{ $invoice->invoice_number }}</strong>
+                                                                    @if ($invoice->invoice_type === 'dp')
+                                                                        <span class="badge badge-info">DP</span>
+                                                                    @elseif ($invoice->invoice_type === 'pelunasan')
+                                                                        <span class="badge badge-success">Pelunasan</span>
+                                                                    @endif
+                                                                    @if ($invoice->is_prepayment)
+                                                                        <span class="badge badge-warning">Proforma /
+                                                                            Prepayment</span>
+                                                                    @endif
+                                                                </td>
                                                             </tr>
                                                             <tr>
                                                                 <th>Supplier:</th>
@@ -408,6 +446,22 @@
                                                             <tr>
                                                                 <th>Recorded At:</th>
                                                                 <td>{{ $invoice->recorded_at?->format('d M Y H:i') ?? '-' }}
+                                                                </td>
+                                                            </tr>
+                                                            <tr>
+                                                                <th>Pembayaran:</th>
+                                                                <td>{{ $invoice->pembayaran === 'tunai' ? 'Tunai (Cash)' : ($invoice->pembayaran === 'non_tunai' ? 'Non-Tunai (Transfer)' : '-') }}
+                                                                    @if ($invoice->pembayaran === 'non_tunai' && $invoice->bank_account)
+                                                                        <br><small class="text-muted">{{ $invoice->bank_account }}</small>
+                                                                    @endif
+                                                                    @if ($invoiceCount > 1 && \App\Helpers\PermissionHelper::canViewPrices())
+                                                                        <div class="mt-1">
+                                                                            <a href="{{ route('purchase_orders.print_invoice_bpp', [$purchaseOrder, $invoice]) }}"
+                                                                                class="btn btn-primary btn-xs" target="_blank">
+                                                                                <i class="fas fa-money-check-alt"></i> Print BPP
+                                                                            </a>
+                                                                        </div>
+                                                                    @endif
                                                                 </td>
                                                             </tr>
                                                             @if ($invoice->notes)
@@ -945,6 +999,56 @@
                             Supplier is auto-populated from this PO:
                             <strong>{{ $purchaseOrder->supplier->name ?? $purchaseOrder->supplier_name }}</strong>
                         </div>
+                        @if ($isPrepaymentMode)
+                            <div class="alert alert-warning">
+                                <i class="fas fa-exclamation-triangle"></i>
+                                Goods have not arrived yet — this records a <strong>proforma / down payment</strong>
+                                invoice. Use <strong>DP</strong> or <strong>Pelunasan</strong> to bill an amount.
+                            </div>
+                        @endif
+                        <div class="form-group">
+                            <label>Invoice Type</label><br>
+                            <div class="btn-group btn-group-toggle" data-toggle="buttons">
+                                <label class="btn btn-outline-primary {{ $defaultInvoiceType === 'dp' ? 'active' : '' }}">
+                                    <input type="radio" name="invoice_type" value="dp" {{ $defaultInvoiceType === 'dp' ? 'checked' : '' }}> DP
+                                </label>
+                                <label class="btn btn-outline-primary {{ $defaultInvoiceType === 'pelunasan' ? 'active' : '' }}">
+                                    <input type="radio" name="invoice_type" value="pelunasan" {{ $defaultInvoiceType === 'pelunasan' ? 'checked' : '' }}> Pelunasan
+                                </label>
+                                <label class="btn btn-outline-primary {{ $defaultInvoiceType === 'full' ? 'active' : '' }}">
+                                    <input type="radio" name="invoice_type" value="full" {{ $defaultInvoiceType === 'full' ? 'checked' : '' }}> Full (by quantity)
+                                </label>
+                            </div>
+                        </div>
+                        <table class="table table-sm table-bordered w-auto mb-3">
+                            <tr><th>Payable total (before PPN)</th><td class="text-right">Rp {{ number_format($payableTotal, 0, ',', '.') }}</td></tr>
+                            <tr><th>Already billed</th><td class="text-right">Rp {{ number_format($billedTotal, 0, ',', '.') }}</td></tr>
+                            <tr><th>Remaining</th><td class="text-right"><strong>Rp {{ number_format($remainingPayable, 0, ',', '.') }}</strong></td></tr>
+                        </table>
+                        <div id="amountSection">
+                            <div class="row">
+                                <div class="col-md-4">
+                                    <div class="form-group">
+                                        <label for="dp_percent">DP % <small class="text-muted">(helper)</small></label>
+                                        <div class="input-group">
+                                            <input type="number" id="dp_percent" class="form-control" min="0" max="100" step="0.01" placeholder="50">
+                                            <div class="input-group-append">
+                                                <button type="button" class="btn btn-outline-secondary" id="applyDpPercent">Apply</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-8">
+                                    <div class="form-group">
+                                        <label for="invoice_amount">Amount to bill (before PPN) <span class="text-danger">*</span></label>
+                                        <input type="number" name="amount" id="invoice_amount" class="form-control" min="0.01"
+                                            step="0.01" max="{{ $remainingPayable }}" data-remaining="{{ $remainingPayable }}"
+                                            data-payable="{{ $payableTotal }}" data-ppn="{{ $ppnFactor }}">
+                                        <small class="text-muted" id="amountPpnHint"></small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                         <div class="form-group">
                             <label for="invoice_number">Invoice Number <span class="text-danger">*</span></label>
                             <input type="text" name="invoice_number" id="invoice_number" class="form-control"
@@ -966,12 +1070,41 @@
                                 </div>
                             </div>
                         </div>
+                        @php
+                            $mSup = $purchaseOrder->supplier;
+                            $defaultBank = ($mSup && ($mSup->bank_name || $mSup->bank_account_no))
+                                ? trim(implode(' - ', array_filter([$mSup->bank_name, $mSup->bank_account_no])))
+                                    . ($mSup->bank_account_name ? ' a.n. ' . $mSup->bank_account_name : '')
+                                : $purchaseOrder->bank_account;
+                            $defaultPembayaran = old('pembayaran', $purchaseOrder->payment_method === 'credit' ? 'non_tunai' : ($purchaseOrder->pembayaran ?: 'non_tunai'));
+                        @endphp
+                        <div class="row">
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label for="invoice_pembayaran">Pembayaran <span class="text-danger">*</span></label>
+                                    <select name="pembayaran" id="invoice_pembayaran" class="form-control" required>
+                                        @if ($purchaseOrder->payment_method !== 'credit')
+                                            <option value="tunai" {{ $defaultPembayaran === 'tunai' ? 'selected' : '' }}>Tunai (Cash)</option>
+                                        @endif
+                                        <option value="non_tunai" {{ $defaultPembayaran === 'non_tunai' ? 'selected' : '' }}>Non Tunai (Transfer)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="col-md-8" id="invoiceBankRow">
+                                <div class="form-group">
+                                    <label for="invoice_bank_account">Rekening Bank <span class="text-danger">*</span></label>
+                                    <input type="text" name="bank_account" id="invoice_bank_account" class="form-control"
+                                        placeholder="e.g., Bank BCA - 0882597666 a.n. PT Megah Jaya"
+                                        value="{{ old('bank_account', $defaultBank) }}">
+                                </div>
+                            </div>
+                        </div>
                         <div class="form-group">
                             <label for="invoice_notes">Notes <small class="text-muted">(optional)</small></label>
                             <textarea name="invoice_notes" id="invoice_notes" class="form-control" rows="3"
                                 placeholder="e.g., Payment terms, delivery notes, etc."></textarea>
                         </div>
-                        <div class="table-responsive">
+                        <div class="table-responsive" id="fullLinesSection">
                             <table class="table table-bordered table-sm">
                                 <thead>
                                     <tr>
@@ -984,18 +1117,23 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @foreach ($purchaseOrder->details->filter(fn($detail) => $detail->getRemainingBillableQuantity() > 0) as $detail)
+                                    @foreach ($purchaseOrder->details->filter(fn($detail) => ($isPrepaymentMode ? $detail->getRemainingPrepaymentQuantity() : $detail->getRemainingBillableQuantity()) > 0) as $detail)
+                                        @php
+                                            $remaining = $isPrepaymentMode
+                                                ? $detail->getRemainingPrepaymentQuantity()
+                                                : $detail->getRemainingBillableQuantity();
+                                        @endphp
                                         <tr>
-                                            <td>{{ $detail->item->name }}</td>
-                                            <td>{{ $detail->uom->code }}</td>
-                                            <td>{{ number_format($detail->getRemainingBillableQuantity(), 2) }}</td>
+                                            <td>{{ $detail->item->name ?? $detail->service_description }}</td>
+                                            <td>{{ $detail->uom->code ?? '-' }}</td>
+                                            <td>{{ number_format($remaining, 2) }}</td>
                                             <td>
                                                 <input type="hidden"
                                                     name="lines[{{ $detail->id }}][purchase_order_detail_id]"
                                                     value="{{ $detail->id }}">
                                                 <input type="number" name="lines[{{ $detail->id }}][qty_billed]"
                                                     class="form-control" min="0"
-                                                    max="{{ $detail->getRemainingBillableQuantity() }}" step="0.01"
+                                                    max="{{ $remaining }}" step="0.01"
                                                     value="0">
                                             </td>
                                             <td>
@@ -1022,4 +1160,51 @@
             </div>
         </div>
     </div>
+@push('scripts')
+    <script>
+        (function () {
+            var $amount = $('#invoice_amount');
+            var remaining = parseFloat($amount.data('remaining')) || 0;
+            var payable = parseFloat($amount.data('payable')) || 0;
+            var ppn = parseFloat($amount.data('ppn')) || 1;
+            var fmt = function (n) { return 'Rp ' + Math.round(n).toLocaleString('id-ID'); };
+
+            function updateHint() {
+                var v = parseFloat($amount.val()) || 0;
+                var hint = '';
+                if (ppn > 1) hint = 'Payable incl. PPN 11%: ' + fmt(v * ppn);
+                if (payable > 0 && v > 0) hint += (hint ? ' · ' : '') + (v / payable * 100).toFixed(2).replace(/\.?0+$/, '') + '% of payable total';
+                $('#amountPpnHint').text(hint);
+            }
+
+            function applyType() {
+                var type = $('input[name=invoice_type]:checked').val();
+                var amountBased = type === 'dp' || type === 'pelunasan';
+                $('#amountSection').toggle(amountBased);
+                $amount.prop('disabled', !amountBased).prop('required', amountBased);
+                $('#dp_percent').closest('.col-md-4').toggle(type === 'dp');
+                $('#fullLinesSection').toggle(!amountBased).find('input').prop('disabled', amountBased);
+                if (type === 'pelunasan') $amount.val(remaining.toFixed(2));
+                updateHint();
+            }
+
+            $('input[name=invoice_type]').on('change', applyType);
+            $amount.on('input', updateHint);
+            $('#applyDpPercent').on('click', function () {
+                var pct = parseFloat($('#dp_percent').val()) || 0;
+                $amount.val(Math.min(remaining, Math.round(payable * pct / 100)).toFixed(2));
+                updateHint();
+            });
+            function applyPembayaran() {
+                var transfer = $('#invoice_pembayaran').val() === 'non_tunai';
+                $('#invoiceBankRow').toggle(transfer);
+                $('#invoice_bank_account').prop('required', transfer).prop('disabled', !transfer);
+            }
+            $('#invoice_pembayaran').on('change', applyPembayaran);
+            $('#recordInvoiceModal').on('show.bs.modal', function () { applyType(); applyPembayaran(); });
+            applyPembayaran();
+            applyType();
+        })();
+    </script>
+@endpush
 @endsection

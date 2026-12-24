@@ -160,6 +160,8 @@ Route::middleware('auth')->group(function () {
     Route::post('purchase-orders/{purchaseOrder}/receive', [PurchaseOrderController::class, 'receive'])->name('purchase_orders.receive');
     Route::post('purchase-orders/{purchaseOrder}/close-remaining', [PurchaseOrderController::class, 'closeRemaining'])->name('purchase_orders.close_remaining');
     Route::post('purchase-orders/{purchaseOrder}/record-invoice', [PurchaseOrderController::class, 'recordInvoice'])->name('purchase_orders.record_invoice');
+    Route::get('purchase-orders/{purchaseOrder}/print-bpp', [PurchaseOrderController::class, 'printBpp'])->name('purchase_orders.print_bpp');
+    Route::get('purchase-orders/{purchaseOrder}/invoices/{invoice}/print-bpp', [PurchaseOrderController::class, 'printBpp'])->name('purchase_orders.print_invoice_bpp');
     Route::post('purchase-orders/{purchaseOrder}/complete', [PurchaseOrderController::class, 'complete'])->name('purchase_orders.complete');
     Route::post('purchase-orders/{purchaseOrder}/cancel', [PurchaseOrderController::class, 'cancel'])->name('purchase_orders.cancel');
     Route::post('purchase-orders/{purchaseOrder}/close-so', [PurchaseOrderController::class, 'closeSO'])->name('purchase_orders.close_so');

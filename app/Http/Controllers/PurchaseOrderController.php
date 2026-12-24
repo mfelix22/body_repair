@@ -656,7 +656,12 @@ class PurchaseOrderController extends Controller
         $poLabel = $purchaseOrder->po_type === 'service_order' ? 'SO' : 'PO';
 
         // Step 1 of a dual-approval PO: record Manager sign-off and hand off to Director.
+        //
+        // TEMPORARILY DISABLED (per owner request): the Director approval step is
+        // skipped — Manager approval is final even for POs above Rp 5,000,000.
+        // To re-enable, uncomment the block below.
         if ($requiresDualApproval && $purchaseOrder->status === 'on_progress') {
+            /*
             $purchaseOrder->update([
                 'status' => 'pending_director_approval',
                 'manager_approved_by' => $user->id,
@@ -674,14 +679,22 @@ class PurchaseOrderController extends Controller
 
             return redirect()->route('purchase_orders.show', $purchaseOrder)
                 ->with('success', 'Manager approval recorded. Waiting for Director approval.');
+            */
         }
 
         // Final approval: either single-step approval, or step 2 (Director) of a dual-approval PO.
-        $purchaseOrder->update([
+        $approvalData = [
             'status' => 'approved',
             'approved_by' => $user->id,
             'approved_at' => now(),
-        ]);
+        ];
+        // While the Director step is disabled, the Manager finalizes dual-approval
+        // POs directly — record the manager sign-off for traceability.
+        if ($requiresDualApproval && $purchaseOrder->status === 'on_progress') {
+            $approvalData['manager_approved_by'] = $user->id;
+            $approvalData['manager_approved_at'] = now();
+        }
+        $purchaseOrder->update($approvalData);
 
         // Notify the PO creator that their PO has been approved
         NotificationService::send(
@@ -1070,36 +1083,85 @@ class PurchaseOrderController extends Controller
     public function recordInvoice(Request $request, PurchaseOrder $purchaseOrder)
     {
         // Check if user has purchasing role
-        $user = Auth::user();
+        $user = auth()->user();
         if (!$user || !$user->hasAnyRole(['purchasing', 'admin', 'super_admin'])) {
             return redirect()->route('purchase_orders.show', $purchaseOrder)
                 ->with('error', 'Only purchasing staff can record invoices.');
         }
 
-        // Can only record invoice after receiving (partial or complete)
-        if (!in_array($purchaseOrder->status, ['partial', 'received', 'closed_shortage'])) {
+        // Prepayment mode: any approved PO can record a supplier (proforma)
+        // invoice before goods are received — needed so finance can print
+        // the BPP and process payment ahead of delivery.
+        $isPrepayment = $purchaseOrder->status === 'approved';
+
+        // Invoices can be recorded after receiving, or upfront for CBD/DP prepayment.
+        if (!in_array($purchaseOrder->status, ['partial', 'received', 'closed_shortage']) && !$isPrepayment) {
             return redirect()->route('purchase_orders.show', $purchaseOrder)
                 ->with('error', 'Invoice can only be recorded after goods are received.');
         }
+
+        $invoiceType = in_array($request->input('invoice_type'), ['dp', 'pelunasan', 'full'], true)
+            ? $request->input('invoice_type')
+            : 'full';
+        $amountBased = in_array($invoiceType, ['dp', 'pelunasan'], true);
 
         $validated = $request->validate([
             'invoice_number' => 'required|string|max:255',
             'invoice_date' => 'required|date',
             'invoice_due_date' => 'nullable|date|after_or_equal:invoice_date',
             'invoice_notes' => 'nullable|string',
-            'lines' => 'required|array',
+            'pembayaran' => 'required|in:tunai,non_tunai',
+            'bank_account' => 'nullable|required_if:pembayaran,non_tunai|string|max:255',
+            'amount' => $amountBased ? 'required|numeric|min:0.01' : 'nullable|numeric|min:0',
+            'lines' => $amountBased ? 'nullable|array' : 'required|array',
             'lines.*.purchase_order_detail_id' => 'required|exists:purchase_order_details,id',
             'lines.*.qty_billed' => 'required|numeric|min:0',
             'lines.*.unit_price' => 'required|numeric|min:0',
             'lines.*.notes' => 'nullable|string',
         ]);
 
-        $purchaseOrder->load('details.purchaseOrderInvoiceLines');
+        $purchaseOrder->load('details.purchaseOrderInvoiceLines.purchaseOrderInvoice');
         $details = $purchaseOrder->details->keyBy('id');
         $invoiceLines = [];
         $totalAmount = 0;
 
-        foreach ($validated['lines'] as $index => $line) {
+        if ($amountBased) {
+            // DP / Pelunasan: the invoice carries an amount (before PPN); the
+            // item lines stay truthful (qty x PO price) and are only attached
+            // once goods have been received so billed quantity keeps tracking.
+            $totalAmount = round((float) $validated['amount'], 2);
+            $remainingPayable = $purchaseOrder->getRemainingPayable();
+            if ($totalAmount > $remainingPayable + 0.01) {
+                return back()->withInput()->withErrors([
+                    'amount' => 'Amount exceeds the remaining payable of Rp ' . number_format($remainingPayable, 0, ',', '.') . ' (before PPN).',
+                ]);
+            }
+
+            if (!$isPrepayment) {
+                foreach ($details as $detail) {
+                    $remainingQty = $detail->getRemainingBillableQuantity();
+                    if ($remainingQty > 0) {
+                        $invoiceLines[] = [
+                            'purchase_order_detail_id' => $detail->id,
+                            'qty_billed' => $remainingQty,
+                            'unit_price' => (float) $detail->unit_price,
+                            'line_total' => $remainingQty * (float) $detail->unit_price,
+                            'notes' => null,
+                        ];
+                    }
+                }
+            }
+
+            if (empty($validated['invoice_notes'])) {
+                $payable = $purchaseOrder->getPayableTotal();
+                $pct = $payable > 0 ? rtrim(rtrim(number_format($totalAmount / $payable * 100, 2, '.', ''), '0'), '.') : '0';
+                $validated['invoice_notes'] = $invoiceType === 'dp'
+                    ? "DP {$pct}% - {$purchaseOrder->po_number}"
+                    : "Pelunasan - {$purchaseOrder->po_number}";
+            }
+        }
+
+        foreach ($amountBased ? [] : $validated['lines'] as $index => $line) {
             $detail = $details->get((int) $line['purchase_order_detail_id']);
             if (!$detail) {
                 return back()->withInput()->withErrors([
@@ -1112,7 +1174,9 @@ class PurchaseOrderController extends Controller
                 continue;
             }
 
-            $remainingBillable = $detail->getRemainingBillableQuantity();
+            $remainingBillable = $isPrepayment
+                ? $detail->getRemainingPrepaymentQuantity()
+                : $detail->getRemainingBillableQuantity();
             if ($qtyBilled > $remainingBillable) {
                 return back()->withInput()->withErrors([
                     "lines.$index.qty_billed" => "Billed quantity cannot exceed remaining billable quantity ({$remainingBillable}).",
@@ -1131,7 +1195,13 @@ class PurchaseOrderController extends Controller
             ];
         }
 
-        if (empty($invoiceLines)) {
+        if (!$amountBased && $purchaseOrder->purchaseInvoices()->exists() && $purchaseOrder->getRemainingPayable() <= 0.01) {
+            return back()->withInput()->withErrors([
+                'lines' => 'This PO is already fully billed. Use Complete PO instead of recording another invoice.',
+            ]);
+        }
+
+        if (!$amountBased && empty($invoiceLines)) {
             return back()->withInput()->withErrors([
                 'lines' => 'At least one line must have billed quantity greater than 0.',
             ]);
@@ -1151,8 +1221,12 @@ class PurchaseOrderController extends Controller
                 'due_date' => $validated['invoice_due_date'] ?? null,
                 'total_amount' => $totalAmount,
                 'status' => 'on_progress',
+                'is_prepayment' => $isPrepayment,
+                'invoice_type' => $invoiceType,
+                'pembayaran' => $validated['pembayaran'],
+                'bank_account' => $validated['pembayaran'] === 'non_tunai' ? $validated['bank_account'] : null,
                 'notes' => $validated['invoice_notes'] ?? null,
-                'recorded_by' => Auth::id(),
+                'recorded_by' => auth()->id(),
                 'recorded_at' => now(),
             ]);
 
@@ -1168,10 +1242,10 @@ class PurchaseOrderController extends Controller
         }
 
         // Auto-complete the PO when all lines are fully received/closed AND fully billed
-        $purchaseOrder->load('details.purchaseOrderInvoiceLines');
+        $purchaseOrder->load('details.purchaseOrderInvoiceLines.purchaseOrderInvoice');
         $allDone = $purchaseOrder->details->every(
             fn($d) => $d->getOpenQuantity() <= 0 && $d->getRemainingBillableQuantity() <= 0
-        );
+        ) && (!$amountBased || $purchaseOrder->getRemainingPayable() <= 0.01);
         if ($allDone) {
             $purchaseOrder->update(['status' => 'completed']);
             $this->autoClosePurchaseRequest($purchaseOrder);
@@ -1455,6 +1529,93 @@ class PurchaseOrderController extends Controller
         $safeFilename = str_replace('/', '-', $purchaseOrder->po_number);
         AuditLog::logPrint($purchaseOrder, $purchaseOrder->po_number);
         return $pdf->download('PO-' . $safeFilename . '.pdf');
+    }
+
+    private function bppInvoiceScope(PurchaseOrder $purchaseOrder, ?PurchaseOrderInvoice $invoice): void
+    {
+        abort_if($invoice && $invoice->purchase_order_id !== $purchaseOrder->id, 404);
+    }
+
+    private function bppViewData(PurchaseOrder $purchaseOrder, ?PurchaseOrderInvoice $invoice): array
+    {
+        $bppInvoices = $invoice ? $purchaseOrder->purchaseInvoices->where('id', $invoice->id)->values() : $purchaseOrder->purchaseInvoices;
+        $payInvoice = $bppInvoices->last();
+
+        return [
+            'purchaseOrder' => $purchaseOrder,
+            'bppInvoices' => $bppInvoices,
+            'bppSingleInvoice' => (bool) $invoice,
+            'bppMiscCosts' => ($invoice && $invoice->invoice_type === 'dp') ? collect() : $purchaseOrder->miscCosts,
+            'bppPembayaran' => $payInvoice->pembayaran ?? $purchaseOrder->pembayaran,
+            'bppBankAccount' => $payInvoice ? ($payInvoice->pembayaran ? $payInvoice->bank_account : $purchaseOrder->bank_account) : $purchaseOrder->bank_account,
+        ];
+    }
+
+    public function printBpp(PurchaseOrder $purchaseOrder, ?PurchaseOrderInvoice $invoice = null)
+    {
+        if (!PermissionHelper::canViewPrices()) {
+            return PermissionHelper::denyAccess('purchase_orders', 'view');
+        }
+
+        $this->bppInvoiceScope($purchaseOrder, $invoice);
+
+        if ($purchaseOrder->po_type === 'service_order') {
+            return $this->printBppService($purchaseOrder, $invoice);
+        }
+
+        if (!$purchaseOrder->purchaseInvoices()->exists()) {
+            return redirect()->route('purchase_orders.show', $purchaseOrder)
+                ->with('error', 'BPP can only be printed after a supplier invoice has been recorded.');
+        }
+
+        $purchaseOrder->load([
+            'purchaseRequest',
+            'supplier',
+            'creator',
+            'approver',
+            'miscCosts',
+            'purchaseInvoices.supplier',
+            'purchaseInvoices.recorder',
+            'purchaseInvoices.lines.purchaseOrderDetail.item',
+            'purchaseInvoices.lines.purchaseOrderDetail.uom',
+        ]);
+
+        $pdf = Pdf::loadView('purchase_orders.print_bpp', $this->bppViewData($purchaseOrder, $invoice))
+            ->setPaper('a4', 'portrait');
+        $safeFilename = str_replace('/', '-', $purchaseOrder->po_number);
+        return $pdf->stream('BPP-' . $safeFilename . '.pdf');
+    }
+
+    public function printBppService(PurchaseOrder $purchaseOrder, ?PurchaseOrderInvoice $invoice = null)
+    {
+        if (!PermissionHelper::canViewPrices()) {
+            return PermissionHelper::denyAccess('purchase_orders', 'view');
+        }
+
+        $this->bppInvoiceScope($purchaseOrder, $invoice);
+
+        $hasNota = $purchaseOrder->status === 'completed' && $purchaseOrder->nomor_nota;
+        if (!$hasNota && !$purchaseOrder->purchaseInvoices()->exists()) {
+            return redirect()->route('purchase_orders.show', $purchaseOrder)
+                ->with('error', 'BPP can only be printed after a supplier invoice has been recorded or the Service Order is closed with a Nomor Nota.');
+        }
+
+        $purchaseOrder->load([
+            'purchaseRequest.requester',
+            'supplier',
+            'creator',
+            'approver',
+            'closer',
+            'details',
+            'miscCosts',
+            'purchaseInvoices.supplier',
+            'purchaseInvoices.recorder',
+        ]);
+
+        $pdf = Pdf::loadView('purchase_orders.print_bpp_ppj', $this->bppViewData($purchaseOrder, $invoice))
+            ->setPaper('a4', 'portrait');
+        $safeFilename = str_replace('/', '-', $purchaseOrder->po_number);
+        return $pdf->stream('BPP-' . $safeFilename . '.pdf');
     }
 
     public function exportExcel(Request $request)

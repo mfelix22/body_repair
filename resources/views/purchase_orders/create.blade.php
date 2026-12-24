@@ -256,18 +256,6 @@
                             </div>
                         </div>
 
-                        {{-- Bank account: shown only when Non-Tunai --}}
-                        <div class="row" id="bank_account_row" style="display:none;">
-                            <div class="col-md-8">
-                                <div class="form-group">
-                                    <label for="bank_account">Rekening Bank <span class="text-danger">*</span></label>
-                                    <input type="text" name="bank_account" id="bank_account" class="form-control"
-                                        placeholder="e.g., Bank BCA - 0882597666 a.n. PT Megah Jaya"
-                                        value="{{ old('bank_account') }}">
-                                </div>
-                            </div>
-                        </div>
-
                         {{-- Syarat Pembayaran: hidden but kept in DOM for future use --}}
                         <div style="display:none;">
                             <textarea name="payment_terms" id="payment_terms">{{ old('payment_terms') }}</textarea>
@@ -1106,14 +1094,14 @@
         const paymentMethodSelect = document.getElementById('payment_method');
         const pembayaranField = document.getElementById('pembayaran_field');
         const pembayaranSelect = document.getElementById('pembayaran');
-        const bankAccountRow = document.getElementById('bank_account_row');
+        // Bank account field removed (per owner request) — bank details live in
+        // supplier master data and belong on payment documents, not on the PO.
 
         function updatePaymentFields() {
             const method = paymentMethodSelect.value;
 
             if (!method) {
                 pembayaranField.style.display = 'none';
-                bankAccountRow.style.display = 'none';
                 pembayaranSelect.required = false;
                 return;
             }
@@ -1122,27 +1110,19 @@
                 // Always Non-Tunai — lock it
                 pembayaranSelect.value = 'non_tunai';
                 pembayaranField.style.display = 'none';
-                bankAccountRow.style.display = 'flex';
             } else if (method === 'cod') {
                 // COD — always Tunai (Cash)
                 pembayaranSelect.value = 'tunai';
                 pembayaranField.style.display = 'none';
-                bankAccountRow.style.display = 'none';
                 pembayaranSelect.required = false;
             } else {
                 // CBD or DP — user picks Tunai / Non-Tunai
                 pembayaranField.style.display = 'block';
                 pembayaranSelect.required = true;
-                updateBankAccountRow();
             }
         }
 
-        function updateBankAccountRow() {
-            bankAccountRow.style.display = pembayaranSelect.value === 'non_tunai' ? 'flex' : 'none';
-        }
-
         paymentMethodSelect.addEventListener('change', updatePaymentFields);
-        pembayaranSelect.addEventListener('change', updateBankAccountRow);
         document.getElementById('discount').addEventListener('input', updateSummary);
 
         // Run on page load (handles old() values on validation fail)
@@ -1189,21 +1169,6 @@
                         '';
                     document.getElementById('supplier_contact_person').value = selectedOption.dataset
                         .contact_person || '';
-                    const bankName = selectedOption.dataset.bank_name || '';
-                    const bankAccNo = selectedOption.dataset.bank_account_no || '';
-                    const bankAccName = selectedOption.dataset.bank_account_name || '';
-                    const bankField = document.getElementById('bank_account');
-                    if (bankField) {
-                        if (bankName || bankAccNo) {
-                            let bankStr = '';
-                            if (bankName) bankStr += bankName;
-                            if (bankAccNo) bankStr += (bankStr ? ' - ' : '') + bankAccNo;
-                            if (bankAccName) bankStr += ' a.n. ' + bankAccName;
-                            bankField.value = bankStr;
-                        } else {
-                            bankField.value = '';
-                        }
-                    }
                 }
             });
 

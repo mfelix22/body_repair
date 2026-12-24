@@ -138,6 +138,29 @@ class PurchaseOrder extends Model
         return $this->hasMany(PurchaseOrderInvoice::class);
     }
 
+    /**
+     * Amount (before PPN) that can ever be billed: ordered value minus
+     * quantities already closed as shortage.
+     */
+    public function getPayableTotal(): float
+    {
+        $this->loadMissing('details');
+
+        return (float) $this->details->sum(
+            fn($d) => max(0, (float) $d->quantity - (float) ($d->closed_shortage_quantity ?? 0)) * (float) $d->unit_price
+        );
+    }
+
+    public function getBilledTotal(): float
+    {
+        return (float) $this->purchaseInvoices()->sum('total_amount');
+    }
+
+    public function getRemainingPayable(): float
+    {
+        return max(0, round($this->getPayableTotal() - $this->getBilledTotal(), 2));
+    }
+
     public function hasOpenReceiptLines(): bool
     {
         return $this->details->contains(function ($detail) {

@@ -222,8 +222,24 @@ class EstimasiController extends Controller
                     throw new \RuntimeException('Estimasi can only be created while the Work Order is Pending or Working.');
                 }
 
-                $seq = $wo->estimasis()->count() + 1;
-                $estimasiNumber = $wo->wo_number . '/EST-' . str_pad($seq, 3, '0', STR_PAD_LEFT);
+                $now = now();
+
+                // Format: DDMMYY/EST-00n-X where 00n is the sequence of the Work
+                // Order (taken from the WO number's last numeric segment) and X is
+                // the revision letter for that WO's estimasis (A, B, C, ...).
+                // The base number stays constant per WO so revisions are easy to trace.
+                if (preg_match('/(\d+)\s*$/', $wo->wo_number, $mch)) {
+                    $woSeq = $mch[1];
+                } else {
+                    $woSeq = (string) $wo->id;
+                }
+
+                // Revision letter = count of existing estimasis for this WO,
+                // locked within the transaction to avoid duplicates.
+                $revision = $wo->estimasis()->lockForUpdate()->count();
+                $letter = chr(ord('A') + min($revision, 25));
+
+                $estimasiNumber = $now->format('dmy') . '/EST-' . str_pad($woSeq, 3, '0', STR_PAD_LEFT) . '-' . $letter;
 
                 $panelSubtotal     = (float) $wo->labor_total;
                 $sparepartSubtotal = array_reduce($sparepartItems, function ($sum, $row) {

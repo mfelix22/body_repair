@@ -278,19 +278,6 @@
                                 </div>
                             </div>
 
-                            {{-- Bank account: shown only when Non-Tunai --}}
-                            <div class="row" id="bank_account_row"
-                                style="{{ $showBank ? 'display:flex;' : 'display:none;' }}">
-                                <div class="col-md-8">
-                                    <div class="form-group">
-                                        <label for="bank_account">Rekening Bank <span class="text-danger">*</span></label>
-                                        <input type="text" name="bank_account" id="bank_account" class="form-control"
-                                            placeholder="e.g., Bank BCA - 0882597666 a.n. PT Megah Jaya"
-                                            value="{{ old('bank_account', $purchaseOrder->bank_account) }}">
-                                    </div>
-                                </div>
-                            </div>
-
                             {{-- Syarat Pembayaran: hidden but kept in DOM --}}
                             <div style="display:none;">
                                 <textarea name="payment_terms" id="payment_terms">{{ old('payment_terms', $purchaseOrder->payment_terms) }}</textarea>
